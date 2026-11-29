@@ -12,7 +12,7 @@ Dolby code, assets or names in its software, and does not claim to be a Dolby pr
 - An object renderer: beds and objects in a unit room (x left to right, y back to front, z ear level to ceiling),
   panned with VBAP (constant power, continuous, exact at a speaker), spread by size or when an object is
   inside the room. Position automation follows the timeline.
-- A binaural headphone monitor (spherical-head model; not measured HRTFs).
+- A binaural headphone monitor (spherical-head model; not measured HRTFs). Wezt HeadFit personalises it (head width, shadow, ear notch, tilt) and also gives plain stereo a headphone monitor on the device output.
 - Loudness metering after ITU-R BS.1770-4 (K-weighting, gating, momentary, short-term, integrated)
   and an approximate true peak.
 - ADM BWF export (ITU-R BS.2076 metadata in `chna` and `axml` chunks, as in ITU-R BS.2088) with beds as

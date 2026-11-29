@@ -43,6 +43,7 @@ void Engine::deviceAboutToStart(const audio::AudioConfig& actual) {
     capture_.assign(captureChannels_ * captureCapacity_, 0.f);
     recorded_.store(0, std::memory_order_release);
   }
+  if (monitorPrepare_) monitorPrepare_(ctx_.sampleRate);
 }
 
 void Engine::beginRoll(bool record) {   // control thread, or the audio thread at the end of a count-off
@@ -162,6 +163,7 @@ void Engine::process(const float* const* in, float* const* out, unsigned frames)
       }
       else std::fill(dst, dst + chunk, 0.f);
     }
+    if (monitorStage_ && devOut_ >= 2 && monitorOn_.load(std::memory_order_acquire)) monitorStage_(out[0] + done, out[1] + done, chunk);
     if (counting > 0) {   // the count-off: only the click is heard, the song waits
       float* mixOut[16]; std::size_t nm = 0;
       for (unsigned c = 0; c < devOut_ && c < 16; ++c) mixOut[nm++] = out[c] + done;

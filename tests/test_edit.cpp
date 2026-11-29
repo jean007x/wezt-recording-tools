@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <filesystem>
 
+#include "edit/batch_rename.h"
 #include "edit/clip_tools.h"
 #include "edit/memory_locations.h"
 #include "edit/undo.h"
@@ -277,7 +278,35 @@ void testMutedClipAndEnvelopePlayback() {
 
 }  // namespace
 
+static void testBatchRename() {
+  RenameSpec s;
+  CHECK(renameOne("Kick 1", s, 0) == "Kick 1");                      // no rules: unchanged
+  s.find = "kick"; s.replace = "Snare";
+  CHECK(renameOne("Kick 1 kick", s, 0) == "Snare 1 Snare");           // case-insensitive by default, every occurrence
+  s.matchCase = true;
+  CHECK(renameOne("Kick 1 kick", s, 0) == "Kick 1 Snare");
+  RenameSpec p; p.prefix = "Take_"; p.suffix = "_v2"; p.letters = RenameSpec::Case::Upper;
+  CHECK(renameOne("gtr", p, 0) == "Take_GTR_v2");                    // case applies to the name, not the prefix or suffix
+  p.letters = RenameSpec::Case::Lower; p.prefix = "A"; p.suffix = "";
+  CHECK(renameOne("GTR", p, 0) == "Agtr");
+  RenameSpec n; n.base = "Vox"; n.numberStart = 7; n.numberDigits = 3;
+  CHECK(renameOne("anything", n, 0) == "Vox_007" && renameOne("anything", n, 5) == "Vox_012");
+  n.numberDigits = 99; CHECK(renameOne("x", n, 0) == "Vox_000007");   // padding is capped
+  RenameSpec e; e.find = ""; e.replace = "zzz";
+  CHECK(renameOne("abc", e, 0) == "abc");                             // an empty search does nothing
+  RenameSpec g; g.find = "a"; g.replace = "aa";
+  CHECK(renameOne("banana", g, 0) == "baanaanaa");                    // the replacement is not searched again
+  CHECK(safeFileStem("a/b\\c:d*e?f\"g<h>i|j") == "a_b_c_d_e_f_g_h_i_j");
+  CHECK(safeFileStem("  ..hidden. ") == "hidden" && safeFileStem("") == "untitled" && safeFileStem("...") == "untitled");
+  CHECK(safeFileStem("CON") == "CON_" && safeFileStem("nul") == "nul_" && safeFileStem("console") == "console");
+  CHECK(safeFileStem(std::string(300, 'x')).size() == 120);
+  std::string u8; for (int i = 0; i < 100; ++i) u8 += "\xC3\xA9";    // 200 bytes of two-byte characters
+  const std::string cut = safeFileStem(u8);
+  CHECK(cut.size() <= 120 && cut.size() % 2 == 0);                    // never cut in the middle of a character
+}
+
 int main() {
+  testBatchRename();
   testUndo();
   testMemory();
   testStripSilence();

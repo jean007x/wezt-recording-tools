@@ -1,6 +1,7 @@
 #include "instruments/wezt_synth.h"
 
 #include <algorithm>
+#include <mutex>
 #include <cmath>
 #include <cstring>
 
@@ -84,6 +85,25 @@ void WeztSynth::setPreset(const std::string& name) {
   set(Mode, drums ? 1 : 0);
 }
 
+namespace {
+std::shared_ptr<const std::map<int, AudioBuffer>> sharedKit(double rate) {
+  static std::mutex m;
+  static std::map<long long, std::shared_ptr<const std::map<int, AudioBuffer>>> cache;
+  std::lock_guard<std::mutex> lock(m);
+  auto& slot = cache[static_cast<long long>(rate)];
+  if (!slot) {
+    auto kit = std::make_shared<std::map<int, AudioBuffer>>();
+    for (int pitch : {35, 36, 37, 38, 39, 41, 42, 43, 45, 46, 47, 48, 49, 51}) {
+      music::MidiClip c;
+      c.notes.push_back({pitch, 0.0, 0.25, 127});
+      kit->emplace(pitch, music::renderDrums(c, 120.0, rate));
+    }
+    slot = std::move(kit);
+  }
+  return slot;
+}
+}  // namespace
+
 void WeztSynth::prepare(double sampleRate, std::size_t maxFrames) {
   rate_ = sampleRate;
   scratchL_.assign(std::max<std::size_t>(maxFrames, 64), 0.f);
@@ -93,13 +113,9 @@ void WeztSynth::prepare(double sampleRate, std::size_t maxFrames) {
   drums_.reserve(64);  // note-on never allocates on the audio thread
   midiN_ = 0; sustain_ = false; bend_ = 0.f; mod_ = 0.f; vibPhase_ = 0.0;
   for (int i = 0; i < 16; ++i) chBend_[i] = chPress_[i] = chSlide_[i] = 0.f;
-  // The drum kit is synthesised once per sample rate, one hit per General MIDI drum note, and played back as one-shots.
-  kit_.clear();
-  for (int pitch : {35, 36, 37, 38, 39, 41, 42, 43, 45, 46, 47, 48, 49, 51}) {
-    music::MidiClip c;
-    c.notes.push_back({pitch, 0.0, 0.25, 127});
-    kit_.emplace(pitch, music::renderDrums(c, 120.0, sampleRate));
-  }
+  // The drum kit is synthesised once per sample rate for the whole program (one hit per General MIDI drum note) and shared:
+  // a session with a thousand synths must not hold a thousand copies.
+  kit_ = sharedKit(sampleRate);
 }
 
 void WeztSynth::handleMidi(const MidiEvent* events, std::size_t count) {
@@ -118,8 +134,9 @@ void WeztSynth::noteOn(int key, int vel, int ch) {
   if (key < 0 || key > 127) return;
   const float v = std::pow(static_cast<float>(std::clamp(vel, 1, 127)) / 127.f, 1.5f);
   if (table_.plain(Mode) >= 0.5) {
-    auto it = kit_.find(key);
-    if (it == kit_.end()) return;
+    if (!kit_) return;
+    auto it = kit_->find(key);
+    if (it == kit_->end()) return;
     const float g = std::pow(static_cast<float>(std::clamp(vel, 1, 127)) / 127.f, 1.3f);
     if (drums_.size() < 64) drums_.push_back({&it->second, 0, g});  // capacity grows only here, in the first blocks of a session
     return;

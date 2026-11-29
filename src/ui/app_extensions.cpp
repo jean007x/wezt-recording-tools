@@ -3,9 +3,12 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 
 #include <imgui.h>
 
+#include "io/audio_file.h"
+#include "io/http_fetch.h"
 #include "io/wav.h"
 #include "ui/app.h"
 
@@ -24,12 +27,15 @@ void App::openExtension(const std::string& id, bool open) {
 }
 
 void App::registerBuiltInExtensions() {
-  registerExtension({"stems", "Stem Separator", "Splits a clip into Vocals, Drums, Bass and Other on this computer.", [](App& a) { a.drawStemSeparator(); }});
+  registerExtension({"stems", "Stem Separator", "Splits a clip into up to six stems (Vocals, Drums, Bass, Guitar, Keys, Other), or four, on this computer.", [](App& a) { a.drawStemSeparator(); }});
+  registerExtension({"headfit", "Wezt HeadFit", "Headphone monitoring fitted to your head: width, far-ear shadow, ear-notch height cue, headphone tilt.", [](App& a) { a.drawHeadFit(); }});
+  registerExtension({"partners", "Partner Libraries", "Splice, Soundly, Pro Sound Effects and your own folders; online search of Freesound and Openverse.", [](App& a) { a.drawPartners(); }});
   registerExtension({"library", "Sound Library", "Audio files from folders you choose: search, audition, put on a track.", [](App& a) { a.drawSoundLibrary(); }});
 }
 
 void App::drawExtensions() {
   stemPoll();
+  onlinePoll();
   for (const auto& e : extensions_) {
     if (!extensionOpen(e.id)) continue;
     bool open = true;
@@ -42,7 +48,7 @@ void App::drawExtensions() {
 
 // ---------------------------------------------------------------------------------------------
 // Stem Separator
-bool App::stemSeparate(bool preferNeural) {
+bool App::stemSeparate(bool preferNeural, int stems, bool hq) {
   if (stemState_ == StemState::Working) { setStatus("A split is already running"); return false; }
   session::Track* t = session_->track(selTrack_);
   const session::Clip* clip = nullptr;
@@ -62,7 +68,7 @@ bool App::stemSeparate(bool preferNeural) {
   stemMessage_ = "Splitting...";
   const double rate = session_->sampleRate();
   const std::string work = (fs::path(session_->recordFolder()) / "_stems").string();
-  stemFuture_ = std::async(std::launch::async, [in = std::move(in), rate, preferNeural, work]() mutable {
+  stemFuture_ = std::async(std::launch::async, [in = std::move(in), rate, preferNeural, work, stems, hq]() mutable {
     StemResult res;
     music::StemSet st;
     std::string err, method = "built-in DSP splitter";
@@ -73,12 +79,14 @@ bool App::stemSeparate(bool preferNeural) {
       const std::string tmp = (fs::path(work) / "in.wav").string();
       io::writeWavFloat(tmp, in, static_cast<unsigned>(rate));
       double r2 = 0;
-      if (music::separateExternal(tmp, work, st, r2, &err)) { done = true; method = "Demucs (installed on this computer)"; }
+      const std::string model = stems == 6 ? "htdemucs_6s" : hq ? "htdemucs_ft" : "";
+      if (music::separateExternal(tmp, work, st, r2, &err, model)) { done = true; method = "Demucs (installed on this computer)"; }
     }
-    if (!done && !music::separateDsp(in, rate, st, &err)) { res.message = "Could not split: " + err; return res; }
+    music::SeparationOptions so; so.stems = stems == 6 ? 6 : 4; so.highQuality = hq;
+    if (!done && !music::separateDsp(in, rate, st, &err, so)) { res.message = "Could not split: " + err; return res; }
     res.ok = true;
     res.set = std::move(st);
-    res.message = "Split with the " + method + (done ? "." : ". This method is rough: drums and bass separate usefully, vocals only when they are centred.");
+    res.message = "Split with the " + method + (done ? "." : ". This method is rough: drums and bass separate usefully, vocals only when they are centred" + std::string(stems == 6 ? ", and guitar and keys are told apart only by how steady they are." : "."));
     return res;
   });
   return true;
@@ -106,8 +114,8 @@ void App::stemStopPreview() {
 bool App::stemPreview(int index) {
   stemStopPreview();
   if (index < 0) return true;
-  if (stemState_ != StemState::Ready || index > 3) return false;
-  const AudioBuffer* b = index == 0 ? &stemSet_.vocals : index == 1 ? &stemSet_.drums : index == 2 ? &stemSet_.bass : &stemSet_.other;
+  if (stemState_ != StemState::Ready || index > 5) return false;
+  const AudioBuffer* b = index == 0 ? &stemSet_.vocals : index == 1 ? &stemSet_.drums : index == 2 ? &stemSet_.bass : index == 3 ? &stemSet_.other : index == 4 ? &stemSet_.guitar : &stemSet_.keys;
   if (b->frames == 0) return false;
   std::string err;
   TrackId id = -1;
@@ -127,12 +135,12 @@ bool App::stemPreview(int index) {
 int App::stemAddTracks(unsigned mask) {
   if (stemState_ != StemState::Ready) return 0;
   stemStopPreview();
-  static const char* names[4] = {"Vocals", "Drums", "Bass", "Other"};
-  const AudioBuffer* bufs[4] = {&stemSet_.vocals, &stemSet_.drums, &stemSet_.bass, &stemSet_.other};
+  static const char* names[6] = {"Vocals", "Drums", "Bass", "Other", "Guitar", "Keys"};
+  const AudioBuffer* bufs[6] = {&stemSet_.vocals, &stemSet_.drums, &stemSet_.bass, &stemSet_.other, &stemSet_.guitar, &stemSet_.keys};
   int added = 0;
   const bool was = deviceRunning_;
   if (was) device_->stop();
-  for (int i = 0; i < 4; ++i) {
+  for (int i = 0; i < 6; ++i) {
     if (!(mask & (1u << i)) || bufs[i]->frames == 0) continue;
     const std::string nm = stemName_ + " - " + names[i];
     const TrackId id = session_->addTrack(nm, false, {0, 1});
@@ -148,22 +156,27 @@ int App::stemAddTracks(unsigned mask) {
 
 void App::drawStemSeparator() {
   const bool working = stemState_ == StemState::Working;
+  static int mode = 0;   // 0 six stems, 1 four stems, 2 four stems (high quality)
+  ImGui::SetNextItemWidth(220);
+  ImGui::Combo("Stems", &mode, "Six: Vocals Drums Bass Guitar Keys Other\0Four: Vocals Drums Bass Other\0Four, high quality (slower)\0");
+  const int nStems = mode == 0 ? 6 : 4;
   ImGui::BeginDisabled(working);
-  if (ImGui::Button("Split selected clip")) stemSeparate(false);
+  if (ImGui::Button("Split selected clip")) stemSeparate(false, nStems, mode == 2);
   ImGui::EndDisabled();
   std::string which;
   if (music::externalSeparatorAvailable(&which)) {
     ImGui::SameLine();
     ImGui::BeginDisabled(working);
-    if (ImGui::Button("Split with Demucs")) stemSeparate(true);
+    if (ImGui::Button("Split with Demucs")) stemSeparate(true, nStems, mode == 2);
     ImGui::EndDisabled();
   }
   if (!stemMessage_.empty()) ImGui::TextWrapped("%s", stemMessage_.c_str());
   if (working) ImGui::TextDisabled("Working on this computer...");
   if (stemState_ == StemState::Ready) {
-    static unsigned mask = 0xF;
-    static const char* names[4] = {"Vocals", "Drums", "Bass", "Other"};
-    for (int i = 0; i < 4; ++i) {
+    static unsigned mask = 0x3F;
+    static const char* names[6] = {"Vocals", "Drums", "Bass", "Other", "Guitar", "Keys"};
+    for (int i = 0; i < 6; ++i) {
+      if (i >= 4 && stemSet_.guitar.frames == 0) break;
       ImGui::PushID(i);
       bool on = (mask >> i) & 1u;
       if (ImGui::Checkbox(names[i], &on)) mask = on ? (mask | (1u << i)) : (mask & ~(1u << i));
@@ -195,7 +208,7 @@ void App::libraryScan() {
       if (!it->is_regular_file(e2)) continue;
       std::string ext = it->path().extension().string();
       std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-      if (ext == ".wav") libraryFiles_.push_back(it->path().string());
+      if (ext == ".wav" || ext == ".mp3") libraryFiles_.push_back(it->path().string());
     }
   }
   std::sort(libraryFiles_.begin(), libraryFiles_.end());
@@ -205,9 +218,20 @@ bool App::libraryInsert(const std::string& path) {
   session::Track* t = session_->track(selTrack_);
   if (!t) { setStatus("Select a track first"); return false; }
   std::string err;
+  std::string ext = fs::path(path).extension().string();
+  std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
   const bool was = deviceRunning_;
   if (was) device_->stop();
-  const int id = session_->addFileClip(selTrack_, path, position(), &err);
+  int id = -1;
+  if (ext == ".mp3") {   // decoded and written into the project's audio folder as a WAV
+    io::StereoClip sc;
+    if (io::loadStereoClip(path, sc, &err, 300.0)) {
+      sc = io::resampled(sc, static_cast<unsigned>(session_->sampleRate()));
+      AudioBuffer b(2, sc.frames());
+      std::copy(sc.l.begin(), sc.l.end(), b.channel(0)); std::copy(sc.r.begin(), sc.r.end(), b.channel(1));
+      id = session_->addBufferClip(selTrack_, fs::path(path).stem().string(), b, position(), &err);
+    }
+  } else id = session_->addFileClip(selTrack_, path, position(), &err);
   if (was) { std::string e; device_->start(&e); }
   if (id < 0) { setStatus("Could not load " + path + ": " + err); return false; }
   selClip_ = id;
@@ -219,7 +243,7 @@ void App::drawSoundLibrary() {
   char buf[512];
   std::snprintf(buf, sizeof buf, "%s", libraryPreviewTrackName_.c_str());
   ImGui::SetNextItemWidth(-90);
-  if (ImGui::InputTextWithHint("##libdir", "folder with .wav files", buf, sizeof buf, ImGuiInputTextFlags_EnterReturnsTrue)) { libraryAddFolder(buf); libraryPreviewTrackName_.clear(); }
+  if (ImGui::InputTextWithHint("##libdir", "folder with .wav or .mp3 files", buf, sizeof buf, ImGuiInputTextFlags_EnterReturnsTrue)) { libraryAddFolder(buf); libraryPreviewTrackName_.clear(); }
   else libraryPreviewTrackName_ = buf;
   ImGui::SameLine();
   if (ImGui::Button("Add folder")) { libraryAddFolder(libraryPreviewTrackName_); libraryPreviewTrackName_.clear(); }
@@ -243,6 +267,290 @@ void App::drawSoundLibrary() {
     }
   }
   ImGui::EndChild();
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// Wezt HeadFit
+void App::attachHeadphoneStage() {
+  immersive::HeadphoneMonitor* m = &headMonitor_;
+  engine_->setMonitorStage([m](float* l, float* r, std::size_t n) { m->process(l, r, n); }, [m](double rate) { m->prepare(rate, 4096); });
+  headMonitor_.prepare(session_->sampleRate(), 4096);
+  engine_->setMonitorStageOn(headphoneOn_);
+}
+
+void App::setHeadphoneMonitor(bool on) {
+  headphoneOn_ = on;
+  engine_->setMonitorStageOn(on);
+  setStatus(on ? "Headphone monitor on (" + headMonitor_.profile().name + ")" : "Headphone monitor off");
+}
+
+void App::setHeadProfile(const immersive::HeadProfile& p) {
+  const bool was = deviceRunning_;
+  if (was) device_->stop();
+  headMonitor_.setProfile(p);
+  headMonitor_.prepare(session_->sampleRate(), 4096);
+  if (was) { std::string e; device_->start(&e); }
+  saveHeadProfile();
+}
+
+bool App::saveHeadProfile(const std::string& path) const {
+  const std::string to = path.empty() ? immersive::headProfilePath() : path;
+  return !to.empty() && immersive::saveProfile(to, headMonitor_.profile());
+}
+
+bool App::loadHeadProfile(const std::string& path) {
+  const std::string from = path.empty() ? immersive::headProfilePath() : path;
+  immersive::HeadProfile p;
+  if (from.empty() || !immersive::loadProfile(from, p)) return false;
+  const bool was = deviceRunning_;
+  if (was) device_->stop();
+  headMonitor_.setProfile(p);
+  headMonitor_.prepare(session_->sampleRate(), 4096);
+  if (was) { std::string e; device_->start(&e); }
+  return true;
+}
+
+// Four clicks a second, hard left: with the monitor on, the delay of the click in the right ear is what the head width sets.
+bool App::headFitTestClicks(bool on) {
+  stemStopPreview();
+  if (!on) return true;
+  const double rate = session_->sampleRate();
+  AudioBuffer b(2, static_cast<std::size_t>(rate * 8));
+  for (std::size_t at = 0; at + 200 < b.frames; at += static_cast<std::size_t>(rate / 4))
+    for (std::size_t i = 0; i < 120; ++i) b.channel(0)[at + i] = 0.5f * std::exp(-static_cast<float>(i) / 25.f) * (i % 2 ? -1.f : 1.f);
+  std::string err;
+  const bool was = deviceRunning_;
+  if (was) device_->stop();
+  const TrackId id = session_->addTrack("HeadFit test", false, {0, 1});
+  const int clip = id >= 0 ? session_->addBufferClip(id, "headfit_test", b, 0, &err) : -1;
+  if (was) { std::string e; device_->start(&e); }
+  if (id < 0 || clip < 0) { if (id >= 0) session_->removeTrack(id); setStatus("Test clicks: " + err); return false; }
+  session_->setSolo(id, true);
+  stemPreviewTrack_ = id; stemPreviewIdx_ = 99;
+  engine_->transport().locate(0);
+  engine_->transport().play();
+  return true;
+}
+
+void App::drawHeadFit() {
+  immersive::HeadProfile p = headMonitor_.profile();
+  bool on = headphoneOn_;
+  if (ImGui::Checkbox("Headphone monitor (use headphones)", &on)) setHeadphoneMonitor(on);
+  ImGui::TextDisabled("Monitoring only: bounces and exports are not affected. A model of a head, not a measured one.");
+  bool changed = false;
+  float w = static_cast<float>(p.headWidthMm), sh = static_cast<float>(p.shadowDb), nt = static_cast<float>(p.pinnaNotchHz), tl = static_cast<float>(p.tiltDb);
+  changed |= ImGui::SliderFloat("Head width (mm)", &w, 140.f, 210.f, "%.0f");
+  changed |= ImGui::SliderFloat("Far-ear shadow (dB)", &sh, 0.f, 14.f, "%.1f");
+  changed |= ImGui::SliderFloat("Ear notch (Hz)", &nt, 5000.f, 11000.f, "%.0f");
+  changed |= ImGui::SliderFloat("Headphone tilt (dB)", &tl, -6.f, 6.f, "%.1f");
+  if (changed) { p.headWidthMm = w; p.shadowDb = sh; p.pinnaNotchHz = nt; p.tiltDb = tl; setHeadProfile(p); }
+  ImGui::Separator();
+  ImGui::TextDisabled("Fit by measuring: head circumference around the brow (mm)");
+  ImGui::SetNextItemWidth(80);
+  ImGui::InputText("##circ", headFitCirc_, sizeof headFitCirc_, ImGuiInputTextFlags_CharsDecimal);
+  ImGui::SameLine();
+  if (ImGui::Button("Use circumference")) setHeadProfile(immersive::profileFromCircumference(std::atof(headFitCirc_), p));
+  ImGui::TextDisabled("Fit by ear: play the clicks and set the delay at which they seem to sit right at your left ear");
+  float ms = static_cast<float>(headFitMatchMs_);
+  if (ImGui::SliderFloat("Matched delay (ms)", &ms, 0.3f, 0.9f, "%.2f")) headFitMatchMs_ = ms;
+  if (ImGui::Button(stemPreviewing() == 99 ? "Stop clicks" : "Play test clicks")) headFitTestClicks(stemPreviewing() != 99);
+  ImGui::SameLine();
+  if (ImGui::Button("Fit from delay")) setHeadProfile(immersive::profileFromItd(headFitMatchMs_, p));
+  ImGui::Text("This head: %.0f mm wide, widest delay %.2f ms", p.headWidthMm, immersive::maxItdMs(p));
+  ImGui::Separator();
+  ImGui::SetNextItemWidth(160);
+  ImGui::InputText("Name", headFitName_, sizeof headFitName_);
+  ImGui::SameLine();
+  if (ImGui::Button("Save profile")) { if (headFitName_[0]) { p.name = headFitName_; setHeadProfile(p); } setStatus(saveHeadProfile() ? "Head profile saved" : "Could not save the head profile"); }
+  ImGui::SameLine();
+  if (ImGui::Button("Reset")) setHeadProfile(immersive::HeadProfile{});
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// Partner libraries
+bool App::connectorSetFolder(const std::string& name, const std::string& folder) {
+  std::error_code ec;
+  if (name.empty() || name.find_first_of("=\r\n") != std::string::npos || !fs::is_directory(folder, ec)) { setStatus("That folder does not exist"); return false; }
+  connectors_.folders[name] = folder;
+  const std::string sp = library::settingsPath();
+  if (!sp.empty()) library::saveSettings(sp, connectors_);
+  libraryAddFolder(folder);
+  return true;
+}
+
+std::string App::connectorFolder(const std::string& name) const {
+  auto it = connectors_.folders.find(name);
+  return it == connectors_.folders.end() ? std::string() : it->second;
+}
+
+void App::connectorSetFreesoundKey(const std::string& key) {
+  connectors_.freesoundKey.clear();
+  for (char c : key) { if (!std::isalnum(static_cast<unsigned char>(c))) break; connectors_.freesoundKey += c; }
+  const std::string sp = library::settingsPath();
+  if (!sp.empty()) library::saveSettings(sp, connectors_);
+}
+
+void App::connectorLoad() {
+  const std::string sp = library::settingsPath();
+  if (!sp.empty()) library::loadSettings(sp, connectors_);
+  for (const auto& kv : connectors_.folders) {
+    std::error_code ec;
+    if (fs::is_directory(kv.second, ec) && std::find(libraryDirs_.begin(), libraryDirs_.end(), kv.second) == libraryDirs_.end()) libraryDirs_.push_back(kv.second);
+  }
+  if (!libraryDirs_.empty()) libraryScan();
+}
+
+bool App::onlineSearch(const std::string& source, const std::string& query) {
+  if (onlineBusy()) { setStatus("A request is already running"); return false; }
+  if (source != "freesound" && source != "openverse") return false;
+  library::Fetcher fetch = fetcher_ ? fetcher_ : library::defaultFetcher();
+  const std::string key = connectors_.freesoundKey;
+  onlineMessage_ = "Searching...";
+  onlineFuture_ = std::async(std::launch::async, [=]() {
+    OnlineResult r; r.kind = 1;
+    std::string err;
+    r.ok = source == "freesound" ? library::searchFreesound(query, key, fetch, r.hits, &err) : library::searchOpenverse(query, fetch, r.hits, &err);
+    r.message = r.ok ? (r.hits.empty() ? "No results" : std::to_string(r.hits.size()) + " results") : err;
+    return r;
+  });
+  return true;
+}
+
+bool App::onlinePlace(std::size_t i) {
+  if (onlineBusy()) { setStatus("A request is already running"); return false; }
+  if (i >= onlineHits_.size()) return false;
+  if (!session_->track(selTrack_)) { setStatus("Select a track first"); return false; }
+  const library::SoundHit hit = onlineHits_[i];
+  Downloader down = downloader_ ? downloader_ : Downloader([](const std::string& u, const std::string& d, std::string* e) { return io::httpGetToFile(u, d, e); });
+  const std::string work = (fs::path(session_->recordFolder()) / "_online").string();
+  const unsigned rate = static_cast<unsigned>(session_->sampleRate());
+  onlineTrack_ = selTrack_; onlineAt_ = position();
+  onlineMessage_ = "Downloading...";
+  onlineFuture_ = std::async(std::launch::async, [=]() {
+    OnlineResult r; r.kind = 2; r.hit = hit;
+    std::string err;
+    std::string safe;
+    for (char c : hit.source + "_" + hit.id) safe += (std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '-') ? c : '_';
+    const std::string tmp = (fs::path(work) / (safe + ".mp3")).string();
+    if (!down(hit.previewUrl, tmp, &err)) { r.message = "Download failed: " + err; return r; }
+    io::StereoClip sc;
+    const bool okDecode = io::loadStereoClip(tmp, sc, &err, 120.0);
+    std::error_code ec; fs::remove(tmp, ec);
+    if (!okDecode) { r.message = "Could not read the sound: " + err; return r; }
+    sc = io::resampled(sc, rate);
+    r.audio = AudioBuffer(2, sc.frames());
+    std::copy(sc.l.begin(), sc.l.end(), r.audio.channel(0)); std::copy(sc.r.begin(), sc.r.end(), r.audio.channel(1));
+    r.ok = true;
+    return r;
+  });
+  return true;
+}
+
+void App::onlineWait() { if (onlineFuture_.valid()) { onlineFuture_.wait(); onlinePoll(); } }
+
+void App::onlinePoll() {
+  if (!onlineFuture_.valid() || onlineFuture_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+  OnlineResult r = onlineFuture_.get();
+  onlineMessage_ = r.message;
+  if (r.kind == 1) { if (r.ok) onlineHits_ = std::move(r.hits); return; }
+  if (!r.ok) { setStatus(r.message); return; }
+  if (!session_->track(onlineTrack_)) { onlineMessage_ = "The track is gone"; return; }
+  std::string err;
+  const bool was = deviceRunning_;
+  if (was) device_->stop();
+  std::string name = r.hit.name;
+  const auto dot = name.find_last_of('.');
+  if (dot != std::string::npos && dot > 0 && name.size() - dot <= 5) name.resize(dot);
+  const int id = session_->addBufferClip(onlineTrack_, name.empty() ? r.hit.source + " " + r.hit.id : name, r.audio, onlineAt_, &err);
+  if (was) { std::string e; device_->start(&e); }
+  if (id < 0) { onlineMessage_ = "Could not place it: " + err; setStatus(onlineMessage_); return; }
+  selClip_ = id;
+  std::error_code ec;
+  const fs::path credits = fs::path(session_->recordFolder()) / "_online" / "credits.txt";
+  fs::create_directories(credits.parent_path(), ec);
+  { std::ofstream f(credits, std::ios::app); f << library::creditLine(r.hit) << "\n"; }
+  setStatus("Placed \"" + name + "\" (" + (r.hit.licence.empty() ? "check its licence" : r.hit.licence) + (r.hit.commercialOk ? ")" : ", not for commercial use)"));
+}
+
+std::vector<std::string> App::libraryCredits() const {
+  std::vector<std::string> out;
+  std::ifstream f(fs::path(session_->recordFolder()) / "_online" / "credits.txt");
+  for (std::string line; std::getline(f, line);) if (!line.empty()) out.push_back(line);
+  return out;
+}
+
+bool App::exportCredits(const std::string& path) const {
+  std::ofstream f(path, std::ios::trunc);
+  if (!f) return false;
+  f << "Sounds used in this project\n\n";
+  for (const auto& l : libraryCredits()) f << l << "\n";
+  return static_cast<bool>(f);
+}
+
+void App::drawPartners() {
+  ImGui::TextWrapped("Splice, Soundly and Pro Sound Effects have no public programming interface. Download sounds in their own apps; here you point Wezt at the folder they are saved in, and the files appear in the Sound Library.");
+  for (const auto& p : library::partners()) {
+    if (p.kind != library::Kind::Folder) continue;
+    ImGui::PushID(p.id.c_str());
+    const std::string cur = connectorFolder(p.id);
+    ImGui::Text("%s", p.name.c_str());
+    ImGui::SameLine(160);
+    if (!cur.empty()) ImGui::TextDisabled("%s", cur.c_str());
+    else {
+      const std::string guess = library::detectFolder(p);
+      if (!guess.empty()) { if (ImGui::SmallButton("Use the folder found")) connectorSetFolder(p.id, guess); ImGui::SameLine(); ImGui::TextDisabled("%s", guess.c_str()); }
+      else ImGui::TextDisabled("not set");
+    }
+    ImGui::PopID();
+  }
+  ImGui::SetNextItemWidth(-190);
+  ImGui::InputTextWithHint("##pfolder", "folder of a library (any name below)", partnerFolder_, sizeof partnerFolder_);
+  ImGui::SameLine();
+  ImGui::SetNextItemWidth(110);
+  static char which[24] = "splice";
+  ImGui::InputText("##pname", which, sizeof which);
+  ImGui::SameLine();
+  if (ImGui::Button("Connect")) connectorSetFolder(which, partnerFolder_);
+  ImGui::TextDisabled("Name: splice, soundly, prosound, or any name of your own (for example forte or pibox).");
+  ImGui::Separator();
+  ImGui::TextWrapped("Online search. Freesound needs a free API key (freesound.org); Openverse needs none. Results show their licence; credits are listed in the project.");
+  ImGui::SetNextItemWidth(-1);
+  if (!partnerKey_[0] && !connectors_.freesoundKey.empty()) std::snprintf(partnerKey_, sizeof partnerKey_, "%s", connectors_.freesoundKey.c_str());
+  if (ImGui::InputTextWithHint("##fskey", "Freesound API key", partnerKey_, sizeof partnerKey_, ImGuiInputTextFlags_Password | ImGuiInputTextFlags_EnterReturnsTrue)) connectorSetFreesoundKey(partnerKey_);
+  ImGui::SetNextItemWidth(-250);
+  const bool enter = ImGui::InputTextWithHint("##pq", "search sounds", partnerQuery_, sizeof partnerQuery_, ImGuiInputTextFlags_EnterReturnsTrue);
+  ImGui::BeginDisabled(onlineBusy());
+  ImGui::SameLine();
+  if (ImGui::Button("Freesound") || enter) { connectorSetFreesoundKey(partnerKey_); onlineSearch("freesound", partnerQuery_); }
+  ImGui::SameLine();
+  if (ImGui::Button("Openverse")) onlineSearch("openverse", partnerQuery_);
+  ImGui::EndDisabled();
+  if (!onlineMessage_.empty()) ImGui::TextWrapped("%s", onlineMessage_.c_str());
+  if (ImGui::BeginChild("##onlinelist", ImVec2(0, 150), true)) {
+    for (std::size_t i = 0; i < onlineHits_.size(); ++i) {
+      const auto& h = onlineHits_[i];
+      ImGui::PushID(static_cast<int>(i));
+      char label[256];
+      std::snprintf(label, sizeof label, "%s  (%.1fs, %s, %s)", h.name.c_str(), h.seconds, h.creator.c_str(), h.licence.c_str());
+      ImGui::BeginDisabled(onlineBusy());
+      if (ImGui::SmallButton("Place")) onlinePlace(i);
+      ImGui::EndDisabled();
+      ImGui::SameLine();
+      ImGui::TextUnformatted(label);
+      if (!h.commercialOk) { ImGui::SameLine(); ImGui::TextColored(ImVec4(0.95f, 0.6f, 0.2f, 1.f), "non-commercial"); }
+      ImGui::PopID();
+    }
+  }
+  ImGui::EndChild();
+  const auto credits = libraryCredits();
+  ImGui::TextDisabled("%zu online sound(s) credited in this project", credits.size());
+  ImGui::SameLine();
+  if (ImGui::SmallButton("Save credits file")) {
+    const std::string to = (fs::path(session_->recordFolder()) / "credits.txt").string();
+    setStatus(exportCredits(to) ? "Credits saved to " + to : "Could not save the credits");
+  }
 }
 
 }  // namespace wezt::ui

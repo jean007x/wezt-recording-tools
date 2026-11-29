@@ -6,7 +6,7 @@
 namespace wezt::immersive {
 namespace {
 constexpr double kPi = 3.14159265358979323846;
-constexpr double kHeadRadius = 0.0875, kSpeedOfSound = 343.0;
+constexpr double kSpeedOfSound = 343.0;
 }  // namespace
 
 BinauralMonitor::BinauralMonitor(const SpeakerLayout& layout) : layout_(layout), paths_(layout.size()) {}
@@ -23,15 +23,22 @@ void BinauralMonitor::prepare(double sampleRate, std::size_t) {
     const double sinLat = std::clamp(std::sin(az) * std::cos(el), -1.0, 1.0);
     const double lat = std::asin(sinLat);
     p.farIsLeft = sinLat < 0.0;
-    const double itd = (kHeadRadius / kSpeedOfSound) * (std::fabs(lat) + std::fabs(sinLat));  // Woodworth
+    const double itd = (profile_.radiusM() / kSpeedOfSound) * (std::fabs(lat) + std::fabs(sinLat));  // Woodworth
     p.delay = static_cast<float>(itd * rate_);
     const double side = std::fabs(sinLat);
-    p.farGain = static_cast<float>(std::pow(10.0, -6.0 * side / 20.0));
+    p.farGain = static_cast<float>(std::pow(10.0, -profile_.shadowDb * side / 20.0));
     const double fc = 20000.0 * std::pow(0.08, side);  // 20 kHz at the front down to 1.6 kHz at 90 degrees
     p.lpCoef = static_cast<float>(1.0 - std::exp(-2.0 * kPi * std::min(fc, 0.45 * rate_) / rate_));
     p.ring.assign(std::max<std::size_t>(64, static_cast<std::size_t>(p.delay) + 4), 0.f);
     p.pos = 0;
     p.lpState = 0.f;
+    // height cue: the pinna notch moves up and deepens as a source rises (and a little for one below)
+    p.notched = std::fabs(el) > 1e-3 && !p.lfe;
+    if (p.notched) {
+      const double e = std::sin(el);
+      p.notch.c = dsp::BiquadCoeffs::design(dsp::FilterType::Peaking, rate_, profile_.pinnaNotchHz * (1.0 + 0.5 * e), -9.0 * std::fabs(e), 3.0);
+      p.notch.reset();
+    }
   }
 }
 
@@ -59,7 +66,7 @@ void BinauralMonitor::process(const AudioBuffer& in, AudioBuffer& out) {
     const std::size_t di = static_cast<std::size_t>(d);
     const float frac = d - static_cast<float>(di);
     for (std::size_t i = 0; i < n; ++i) {
-      near[i] += x[i];
+      near[i] += p.notched ? p.notch.run(x[i]) : x[i];
       p.ring[p.pos] = x[i];
       const float a = p.ring[(p.pos + sz - di) % sz];
       const float b = p.ring[(p.pos + sz - di - 1) % sz];

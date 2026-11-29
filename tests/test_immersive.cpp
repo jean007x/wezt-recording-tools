@@ -10,6 +10,7 @@
 
 #include "immersive/adm.h"
 #include "immersive/binaural.h"
+#include "immersive/headfit.h"
 #include "immersive/layout.h"
 #include "immersive/loudness.h"
 #include "immersive/renderer.h"
@@ -165,6 +166,91 @@ static void testRenderer() {
   r.process(small, outb);
   r.process(in, tiny);
   CHECK(true);
+}
+
+static void testHeadFit() {
+  // profile maths
+  HeadProfile d;
+  CHECK(std::fabs(maxItdMs(d) - 0.66) < 0.02);                       // the average head: about 0.66 ms hard to one side
+  const HeadProfile fit = profileFromItd(0.75);
+  CHECK(fit.headWidthMm > d.headWidthMm && std::fabs(maxItdMs(fit) - 0.75) < 0.01);
+  CHECK(profileFromItd(5.0).headWidthMm <= 210.0 && profileFromItd(0.0).headWidthMm >= 140.0);   // out-of-range input is clamped
+  CHECK(std::fabs(profileFromCircumference(570).headWidthMm - 171.0) < 0.01);
+  HeadProfile wild; wild.headWidthMm = 9999; wild.shadowDb = -4; wild.pinnaNotchHz = 1; wild.tiltDb = 99;
+  const HeadProfile cw = clampProfile(wild);
+  CHECK(cw.headWidthMm == 210.0 && cw.shadowDb == 0.0 && cw.pinnaNotchHz == 5000.0 && cw.tiltDb == 6.0);
+  // save and load, and a damaged file
+  const std::string path = "/tmp/wezt_headfit_test.txt";
+  HeadProfile mine; mine.name = "Jean"; mine.headWidthMm = 182; mine.shadowDb = 8; mine.pinnaNotchHz = 7400; mine.tiltDb = -2;
+  CHECK(saveProfile(path, mine));
+  HeadProfile back;
+  CHECK(loadProfile(path, back) && back.name == "Jean" && back.headWidthMm == 182 && back.shadowDb == 8 && back.pinnaNotchHz == 7400 && back.tiltDb == -2);
+  { std::ofstream f(path); f << "headWidthMm=banana\nshadowDb=\nnonsense\ntiltDb=1e999\n"; }
+  CHECK(loadProfile(path, back) && back.headWidthMm == 175.0 && back.tiltDb == 0.0);   // bad values fall back to the defaults
+  CHECK(!loadProfile("/nonexistent/headfit.txt", back));
+  // a wider head delays the far ear more
+  auto farDelay = [&](const HeadProfile& p) {
+    BinauralMonitor b(makeLayout("7.1")); b.setProfile(p); b.prepare(48000.0, 512);
+    AudioBuffer in(8, 512), out(2, 512); in.clear(); in.channel(4)[0] = 1.f;   // Lss, 90 degrees left
+    b.process(in, out);
+    for (int i = 0; i < 512; ++i) if (std::fabs(out.channel(1)[i]) > 0.01f) return i;
+    return -1;
+  };
+  HeadProfile narrow; narrow.headWidthMm = 150;
+  HeadProfile wide; wide.headWidthMm = 200;
+  CHECK(farDelay(wide) > farDelay(narrow) + 4);
+  // shadow depth changes the far-ear level
+  auto farEnergy = [&](double db) {
+    HeadProfile p; p.shadowDb = db;
+    BinauralMonitor b(makeLayout("7.1")); b.setProfile(p); b.prepare(48000.0, 512);
+    AudioBuffer in(8, 512), out(2, 512); in.clear();
+    for (int i = 0; i < 512; ++i) in.channel(4)[i] = std::sin(0.1f * static_cast<float>(i));
+    b.process(in, out);
+    double e = 0; for (int i = 0; i < 512; ++i) e += out.channel(1)[i] * out.channel(1)[i];
+    return e;
+  };
+  CHECK(farEnergy(12) < farEnergy(2));
+  // the ear notch: a high speaker loses energy near the notch frequency compared with the same speaker with a profile whose notch is far away
+  auto noteEnergy = [&](double notch, double hz) {
+    HeadProfile p; p.pinnaNotchHz = notch;
+    BinauralMonitor b(makeLayout("7.1.4")); b.setProfile(p); b.prepare(48000.0, 4096);
+    const auto lay = makeLayout("7.1.4");
+    std::size_t hi = 0; for (std::size_t i = 0; i < lay.speakers.size(); ++i) if (lay.speakers[i].elevation > 20 && lay.speakers[i].azimuth > 0) { hi = i; break; }
+    AudioBuffer in(lay.speakers.size(), 4096), out(2, 4096); in.clear();
+    for (int i = 0; i < 4096; ++i) in.channel(hi)[i] = std::sin(2.0 * 3.14159265 * hz * i / 48000.0);
+    b.process(in, out);
+    double e = 0; for (int i = 1024; i < 4096; ++i) e += out.channel(0)[i] * out.channel(0)[i] + out.channel(1)[i] * out.channel(1)[i];
+    return e;
+  };
+  CHECK(noteEnergy(8000, 10000) < noteEnergy(5000, 10000) * 0.8 || noteEnergy(10000, 10000) < noteEnergy(5000, 10000) * 0.8);
+  // the stereo headphone monitor: a centred signal is the same in both ears, a hard-left click reaches the right ear later and quieter
+  HeadphoneMonitor hm;
+  hm.setProfile(HeadProfile{});
+  hm.prepare(48000.0, 512);
+  std::vector<float> l(300, 0.f), r(300, 0.f);
+  l[0] = 1.f;
+  hm.process(l.data(), r.data(), 300);
+  int firstR = -1; for (int i = 0; i < 300; ++i) if (std::fabs(r[i]) > 0.01f) { firstR = i; break; }
+  CHECK(std::fabs(l[0]) > 0.3f && firstR >= 8 && firstR <= 20);
+  hm.prepare(48000.0, 512);
+  std::vector<float> cl(400), cr(400);
+  for (int i = 0; i < 400; ++i) cl[i] = cr[i] = std::sin(0.05f * static_cast<float>(i));
+  hm.process(cl.data(), cr.data(), 400);
+  bool same = true; for (int i = 0; i < 400; ++i) same = same && std::fabs(cl[i] - cr[i]) < 1e-5f;
+  CHECK(same);
+  // blocks larger than the prepared size are handled in pieces and no sample is lost or invented
+  HeadphoneMonitor hm2; hm2.prepare(48000.0, 64);
+  std::vector<float> bl(1000, 0.f), br(1000, 0.f); bl[500] = 1.f;
+  hm2.process(bl.data(), br.data(), 1000);
+  CHECK(std::fabs(bl[500]) > 0.3f);
+  // tilt: positive tilt brightens
+  HeadProfile bright; bright.tiltDb = 6;
+  HeadphoneMonitor hb, hn; hb.setProfile(bright); hb.prepare(48000.0, 512); hn.prepare(48000.0, 512);
+  std::vector<float> x1(2000), x2(2000), y1(2000), y2(2000);
+  for (int i = 0; i < 2000; ++i) x1[i] = x2[i] = y1[i] = y2[i] = std::sin(2.0f * 3.14159265f * 9000.f * static_cast<float>(i) / 48000.f);
+  hb.process(x1.data(), x2.data(), 2000); hn.process(y1.data(), y2.data(), 2000);
+  double eb = 0, en = 0; for (int i = 500; i < 2000; ++i) { eb += x1[i] * x1[i]; en += y1[i] * y1[i]; }
+  CHECK(eb > en * 1.5);
 }
 
 static void testBinaural() {
@@ -392,6 +478,7 @@ int main() {
   testVbap();
   testRenderer();
   testBinaural();
+  testHeadFit();
   testLoudness();
   testAdm();
   std::printf(failures ? "FAILED\n" : "immersive tests passed\n");

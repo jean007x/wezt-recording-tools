@@ -55,7 +55,9 @@ std::vector<float> istft(const Spec& s, std::size_t length, const ai::FFT& fft, 
 
 }  // namespace
 
-bool separateDsp(const AudioBuffer& mix, double sr, StemSet& out, std::string* err, const SeparationOptions& opt) {
+bool separateDsp(const AudioBuffer& mix, double sr, StemSet& out, std::string* err, const SeparationOptions& optIn) {
+  SeparationOptions opt = optIn;
+  if (opt.highQuality) opt.medianWidth = std::max(opt.medianWidth, 31);
   auto fail = [&](const char* m) { if (err) *err = m; return false; };
   if (mix.channels == 0 || mix.channels > 2 || mix.frames < kN) return fail("need a mono or stereo file of at least a fraction of a second");
   if (static_cast<double>(mix.frames) / sr > opt.maxSeconds) return fail("file is longer than the separation limit");
@@ -90,6 +92,26 @@ bool separateDsp(const AudioBuffer& mix, double sr, StemSet& out, std::string* e
         P[t * kBins + k] = w[w.size() / 2];
       }
   }
+  const bool six = opt.stems == 6;
+  // stability of each bin over time: close to 1 for a held note, lower for a struck or noisy one
+  std::vector<float> stab;
+  if (six) {
+    stab.assign(mag.size(), 0.f);
+    for (std::size_t t = 0; t < frames; ++t)
+      for (std::size_t k = 0; k < kBins; ++k) {
+        const float a = mag[t * kBins + k], b = mag[(t >= 5 ? t - 5 : 0) * kBins + k];   // about 60 ms apart
+        stab[t * kBins + k] = std::min(a, b) / std::max(std::max(a, b), 1e-9f);
+      }
+    std::vector<float> tmp(stab.size(), 0.f);
+    for (std::size_t k = 0; k < kBins; ++k)
+      for (std::size_t t = 0; t < frames; ++t) {
+        float s = 0; int n = 0;
+        for (int d = -4; d <= 4; ++d) { const long tt = static_cast<long>(t) + d; if (tt >= 0 && tt < static_cast<long>(frames)) { s += stab[static_cast<std::size_t>(tt) * kBins + k]; ++n; } }
+        tmp[t * kBins + k] = s / static_cast<float>(n);
+      }
+    stab.swap(tmp);
+  }
+  Spec gt = SL, gtR = SR, ky = SL, kyR = SR;
   Spec dr = SL, ba = SL, vo = SL, ot = SL, drR = SR, baR = SR, voR = SR, otR = SR;
   const float binHz = static_cast<float>(sr / static_cast<double>(kN));
   for (std::size_t t = 0; t < frames; ++t)
@@ -111,7 +133,15 @@ bool separateDsp(const AudioBuffer& mix, double sr, StemSet& out, std::string* e
       dr.d[i] = SL.d[i] * mp;  drR.d[i] = SR.d[i] * mp;
       ba.d[i] = SL.d[i] * mb;  baR.d[i] = SR.d[i] * mb;
       vo.d[i] = SL.d[i] * mv;  voR.d[i] = SR.d[i] * mv;
-      ot.d[i] = SL.d[i] * mo;  otR.d[i] = SR.d[i] * mo;
+      if (six) {
+        // guitar lives in the middle of the spectrum and is less steady than a pad or piano
+        const float gband = smooth((f - 150.f) / 150.f) * (1.f - smooth((f - 4500.f) / 3000.f));
+        const float g = gband * (1.f - smooth((stab[i] - 0.5f) / 0.4f));
+        const float mg = mo * g, mk = mo * (1.f - g) * smooth((stab[i] - 0.4f) / 0.4f), mrest = mo - mg - mk;
+        gt.d[i] = SL.d[i] * mg;  gtR.d[i] = SR.d[i] * mg;
+        ky.d[i] = SL.d[i] * mk;  kyR.d[i] = SR.d[i] * mk;
+        ot.d[i] = SL.d[i] * mrest;  otR.d[i] = SR.d[i] * mrest;
+      } else { ot.d[i] = SL.d[i] * mo;  otR.d[i] = SR.d[i] * mo; }
     }
   auto make = [&](const Spec& a, const Spec& b, AudioBuffer& dst) {
     dst = AudioBuffer(2, N);
@@ -121,6 +151,8 @@ bool separateDsp(const AudioBuffer& mix, double sr, StemSet& out, std::string* e
     std::copy(r.begin(), r.begin() + static_cast<long>(N), dst.channel(1));
   };
   make(dr, drR, out.drums); make(ba, baR, out.bass); make(vo, voR, out.vocals); make(ot, otR, out.other);
+  out.guitar = AudioBuffer(); out.keys = AudioBuffer();
+  if (six) { make(gt, gtR, out.guitar); make(ky, kyR, out.keys); }
   return true;
 }
 
@@ -146,9 +178,9 @@ bool externalSeparatorAvailable(std::string* which) {
 #endif
 }
 
-bool separateExternal(const std::string& wav, const std::string& workDir, StemSet& out, double& rate, std::string* err) {
+bool separateExternal(const std::string& wav, const std::string& workDir, StemSet& out, double& rate, std::string* err, const std::string& model) {
 #if defined(_WIN32)
-  (void)wav; (void)workDir; (void)out; (void)rate;
+  (void)wav; (void)workDir; (void)out; (void)rate; (void)model;
   if (err) *err = "external separators are not wired up on this platform yet";
   return false;
 #else
@@ -161,7 +193,8 @@ bool separateExternal(const std::string& wav, const std::string& workDir, StemSe
   const pid_t pid = fork();
   if (pid < 0) return fail("cannot start the separator");
   if (pid == 0) {
-    execl(exe.c_str(), exe.c_str(), "-o", workDir.c_str(), wav.c_str(), static_cast<char*>(nullptr));  // no shell involved
+    if (model.empty()) execl(exe.c_str(), exe.c_str(), "-o", workDir.c_str(), wav.c_str(), static_cast<char*>(nullptr));  // no shell involved
+    else execl(exe.c_str(), exe.c_str(), "-n", model.c_str(), "-o", workDir.c_str(), wav.c_str(), static_cast<char*>(nullptr));
     _exit(127);
   }
   int status = 0;
@@ -174,9 +207,13 @@ bool separateExternal(const std::string& wav, const std::string& workDir, StemSe
     if (!fs::exists(d / "vocals.wav", ec)) continue;
     double r1 = 0;
     std::string e;
-    AudioBuffer* dst[4] = {&out.drums, &out.bass, &out.vocals, &out.other};
-    const char* names[4] = {"drums.wav", "bass.wav", "vocals.wav", "other.wav"};
-    for (int i = 0; i < 4; ++i) if (!ai::loadAudioFile((d / names[i]).string(), *dst[i], r1, &e)) return fail("cannot read " + std::string(names[i]) + ": " + e);
+    AudioBuffer* dst[6] = {&out.drums, &out.bass, &out.vocals, &out.other, &out.guitar, &out.keys};
+    const char* names[6] = {"drums.wav", "bass.wav", "vocals.wav", "other.wav", "guitar.wav", "piano.wav"};
+    out.guitar = AudioBuffer(); out.keys = AudioBuffer();
+    for (int i = 0; i < 6; ++i) {
+      if (i >= 4 && !fs::exists(d / names[i], ec)) continue;   // a four-stem model has no guitar or piano
+      if (!ai::loadAudioFile((d / names[i]).string(), *dst[i], r1, &e)) return fail("cannot read " + std::string(names[i]) + ": " + e);
+    }
     rate = r1;
     return true;
   }

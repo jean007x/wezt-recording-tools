@@ -70,7 +70,7 @@ class WeztSynth : public plugins::IPluginInstance {
   std::size_t midiN_ = 0;
   std::unique_ptr<std::array<Voice, 32>> voices_;
   std::vector<Drum> drums_;
-  std::map<int, AudioBuffer> kit_;
+  std::shared_ptr<const std::map<int, AudioBuffer>> kit_;   // one drum kit per sample rate, shared by every synth (it is about 11 MB)
   std::vector<float> scratchL_, scratchR_;
   std::uint64_t age_ = 0;
   bool sustain_ = false;

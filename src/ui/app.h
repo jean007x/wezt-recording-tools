@@ -16,6 +16,7 @@
 
 #include "ai/assistant.h"
 #include "audio/audio_device.h"
+#include "edit/batch_rename.h"
 #include "edit/clip_tools.h"
 #include "edit/piano_roll.h"
 #include "agent/plugin_agent.h"
@@ -35,6 +36,8 @@
 #include "session/session.h"
 #include "ui/commands.h"
 #include "ui/intro_sound.h"
+#include "immersive/headfit.h"
+#include "library/connectors.h"
 #include "util/prefs.h"
 
 namespace wezt::ui {
@@ -149,21 +152,45 @@ class App {
   // ---- Extensions: session-wide tools that are not tied to a track (the Extensions menu). The built-in ones are the Stem Separator and the Sound
   // Library; a program that embeds the app can register more. An extension draws its own window contents through ImGui and uses the App's public calls.
   struct Extension { std::string id, name, description; std::function<void(App&)> draw; };
+  // ---- Wezt HeadFit: headphone monitoring through a personal head model (a monitoring stage on the device output; bounces never use it).
+  void setHeadphoneMonitor(bool on);
+  bool headphoneMonitor() const { return headphoneOn_; }
+  void setHeadProfile(const immersive::HeadProfile& p);              // re-fits the monitor; also remembered in the profile file
+  const immersive::HeadProfile& headProfile() const { return headMonitor_.profile(); }
+  bool saveHeadProfile(const std::string& path = {}) const;          // default: next to the settings file
+  bool loadHeadProfile(const std::string& path = {});
+  bool headFitTestClicks(bool on);                                   // a click train hard left on a throwaway track, to match the delay by ear
   void registerExtension(Extension e);
   const std::vector<Extension>& extensions() const { return extensions_; }
   void openExtension(const std::string& id, bool open = true);
   bool extensionOpen(const std::string& id) const { return openExtensions_.count(id) != 0; }
   // Stem Separator: splits the selected clip into Vocals, Drums, Bass and Other (the built-in DSP splitter, or Demucs when it is installed).
   enum class StemState { Idle, Working, Ready, Failed };
-  bool stemSeparate(bool preferNeural);      // starts it in the background; false when no clip is selected
+  bool stemSeparate(bool preferNeural, int stems = 4, bool highQuality = false);  // stems 4 or 6      // starts it in the background; false when no clip is selected
   void stemWait();                           // blocks until a running split is done (tests)
   StemState stemState() const { return stemState_; }
   const std::string& stemMessage() const { return stemMessage_; }
   const music::StemSet& stems() const { return stemSet_; }
   bool stemPreview(int index);               // plays one stem alone from the start; -1 stops
   int stemPreviewing() const { return stemPreviewIdx_; }
-  int stemAddTracks(unsigned mask);          // a new track per stem whose bit is set (bit 0 Vocals, 1 Drums, 2 Bass, 3 Other); returns how many
+  int stemAddTracks(unsigned mask);          // a new track per stem whose bit is set (bit 0 Vocals, 1 Drums, 2 Bass, 3 Other, 4 Guitar, 5 Keys); returns how many
   // Sound Library: audio files in folders you choose; audition and put on a track at the playhead.
+  // ---- Partner libraries (see library/connectors.h): folders that Splice, Soundly, Pro Sound Effects or you keep sounds in, and online
+  // search of Freesound (needs your API key) and Openverse. Online results keep their licence and author; every sound placed is added to a credits list.
+  using Downloader = std::function<bool(const std::string& url, const std::string& destPath, std::string* error)>;
+  bool connectorSetFolder(const std::string& name, const std::string& folder);   // remembered; its sounds join the Sound Library
+  std::string connectorFolder(const std::string& name) const;
+  void connectorSetFreesoundKey(const std::string& key);
+  const std::string& freesoundKey() const { return connectors_.freesoundKey; }
+  bool onlineSearch(const std::string& source, const std::string& query);        // "freesound" or "openverse"; in the background
+  bool onlinePlace(std::size_t hitIndex);                                         // downloads that result and puts it on the selected track at the playhead
+  void onlineWait();                                                              // blocks until the running request is done (tests)
+  bool onlineBusy() const { return onlineFuture_.valid(); }
+  const std::vector<library::SoundHit>& onlineHits() const { return onlineHits_; }
+  const std::string& onlineMessage() const { return onlineMessage_; }
+  void setOnlineBackend(library::Fetcher fetch, Downloader download) { fetcher_ = std::move(fetch); downloader_ = std::move(download); }   // tests; the default uses https through curl
+  std::vector<std::string> libraryCredits() const;                                // one line per online sound placed in this project
+  bool exportCredits(const std::string& path) const;
   void libraryAddFolder(const std::string& dir);
   const std::vector<std::string>& libraryFiles() const { return libraryFiles_; }
   bool libraryInsert(const std::string& path);   // on the selected track at the playhead
@@ -280,6 +307,14 @@ class App {
   std::vector<ClipRow> clipRows() const;
   // Clips window actions (also what the buttons call)
   bool renameClip(session::TrackId t, int clip, const std::string& name);
+  // Batch rename. Scope: the selected track's clips, every track's clips, or the clips that start inside the current range. `files` also renames the
+  // audio files behind them, but only files inside this project's audio folder (never your own library); a name already taken gets _2, _3 ...
+  // Renaming files cannot be undone, so the undo history is cleared when it happens.
+  enum class RenameScope { SelectedTrack, AllTracks, Range };
+  struct RenameLine { session::TrackId track; int clip; std::string from, to; };
+  std::vector<RenameLine> batchRenamePreview(const edit::RenameSpec& spec, RenameScope scope) const;
+  struct RenameResult { int clips = 0, files = 0, skipped = 0; std::string message; };
+  RenameResult batchRename(const edit::RenameSpec& spec, RenameScope scope, bool files);
   bool deleteClip(session::TrackId t, int clip);
   bool muteClip(session::TrackId t, int clip, bool on);
   bool setClipGainDb(session::TrackId t, int clip, float db);
@@ -340,11 +375,21 @@ class App {
   void openSpot();
   void drawTimeOpsWindow();
   void drawExtensions();
+  void drawHeadFit();
+  void drawPartners();
+  void onlinePoll();
+  void connectorLoad();
+  void attachHeadphoneStage();
   void drawStemSeparator();
   void drawSoundLibrary();
   void registerBuiltInExtensions();
   void stemStopPreview();
   void stemPoll();
+  library::Settings connectors_; library::Fetcher fetcher_; Downloader downloader_;
+  struct OnlineResult { int kind = 0; bool ok = false; std::string message; std::vector<library::SoundHit> hits; library::SoundHit hit; AudioBuffer audio; };   // kind 1 search, 2 place
+  std::future<OnlineResult> onlineFuture_; std::vector<library::SoundHit> onlineHits_; std::string onlineMessage_; session::TrackId onlineTrack_ = -1; std::int64_t onlineAt_ = 0;
+  char partnerQuery_[128] = ""; char partnerKey_[96] = ""; char partnerFolder_[512] = "";
+  immersive::HeadphoneMonitor headMonitor_; bool headphoneOn_ = false; double headFitMatchMs_ = 0.5; char headFitCirc_[16] = "570"; char headFitName_[64] = "";
   std::vector<Extension> extensions_; std::set<std::string> openExtensions_;
   StemState stemState_ = StemState::Idle; std::string stemMessage_; music::StemSet stemSet_; std::int64_t stemStart_ = 0; std::string stemName_;
   struct StemResult { bool ok = false; std::string message; music::StemSet set; };
@@ -352,6 +397,8 @@ class App {
   std::vector<std::string> libraryDirs_, libraryFiles_; std::string libraryFilter_; std::string libraryPreviewTrackName_;
   void drawBrowserWindow();
   bool showBrowser_ = false; std::string browserDir_; std::vector<ProjectEntry> browserRows_;
+  bool showBatchRename_ = false; edit::RenameSpec renameSpec_; int renameScope_ = 0; bool renameFiles_ = false; char renameBuf_[5][96] = {};
+  void drawBatchRenameWindow();
   bool showTimeOps_ = false; double timeOpsLen_ = 1.0;
   void drawSpecialPasteWindow();
   void drawSpotWindow();

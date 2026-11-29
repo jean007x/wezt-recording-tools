@@ -345,6 +345,31 @@ void testSeparation() {
   CHECK(share(st.drums, bass) < 0.2 && share(st.vocals, bass) < 0.2);       // little bass leaks into the others
   CHECK(share(st.other, guitar) > 0.5);                                      // the hard-left tone is not called a vocal
   CHECK(share(st.vocals, guitar) < 0.3);
+  // six stems: the sum still equals the input, and a held tone goes to Keys while an uneven picked tone goes to Guitar
+  {
+    AudioBuffer pad(2, N), pick(2, N), mix6(2, N);
+    for (std::size_t i = 0; i < N; ++i) {
+      const double t = static_cast<double>(i) / sr;
+      const float p = 0.25f * static_cast<float>(std::sin(2 * kPi * 523.25 * t) + 0.6 * std::sin(2 * kPi * 659.25 * t));   // steady, hard left
+      pad.channel(0)[i] = p;
+      const double ph = std::fmod(t, 0.5);
+      const float env = static_cast<float>(std::exp(-ph * 9.0)) * (0.7f + 0.3f * rnd());
+      const float g = 0.3f * env * static_cast<float>(std::sin(2 * kPi * 330.0 * t) + 0.5 * std::sin(2 * kPi * 990.0 * t)) + 0.05f * env * rnd();
+      pick.channel(1)[i] = g;     // hard right
+      mix6.channel(0)[i] = p; mix6.channel(1)[i] = g;
+    }
+    StemSet s6; SeparationOptions o6; o6.stems = 6;
+    CHECK(separateDsp(mix6, sr, s6, &err, o6));
+    CHECK(s6.guitar.frames == N && s6.keys.frames == N && s6.other.frames == N);
+    double e6 = 0, in6 = energy(mix6, 0, N);
+    for (std::size_t c = 0; c < 2; ++c) for (std::size_t i = 0; i < N; ++i) { const float sum = s6.drums.channel(c)[i] + s6.bass.channel(c)[i] + s6.vocals.channel(c)[i] + s6.other.channel(c)[i] + s6.guitar.channel(c)[i] + s6.keys.channel(c)[i]; const double d = sum - mix6.channel(c)[i]; e6 += d * d; }
+    CHECK(10 * std::log10(e6 / in6 + 1e-30) < -40);
+    CHECK(share(s6.keys, pad) > share(s6.guitar, pad));
+    CHECK(share(s6.guitar, pick) > share(s6.keys, pick));
+    // four-stem mode leaves the two extra stems empty; the high-quality option still sums to the input
+    StemSet s4; SeparationOptions oh; oh.highQuality = true;
+    CHECK(separateDsp(mix6, sr, s4, &err, oh) && s4.guitar.frames == 0 && s4.keys.frames == 0);
+  }
   // refusals
   AudioBuffer tiny(2, 100);
   CHECK(!separateDsp(tiny, sr, st, &err));

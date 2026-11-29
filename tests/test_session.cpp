@@ -1,6 +1,7 @@
 // Session layer: playback timing, mixer maths, routing, delay compensation, automation,
 // recording to disk, save/load (including damaged files) and offline bounce.
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <cstdio>
@@ -15,6 +16,7 @@
 #include "io/wav.h"
 #include "edit/undo.h"
 #include "dsp/elastic.h"
+#include "instruments/wezt_synth.h"
 #include "session/session.h"
 
 using namespace wezt;
@@ -762,6 +764,60 @@ static void testManyTracks() {
   CHECK(s.trackCount() == static_cast<std::size_t>(kManyTracks));
 }
 
+// Pro Tools-scale counts: 1024 instrument tracks (each with its own synth) and 512 aux buses with a send from a track to each.
+static void testManyInstrumentTracksAndAux() {
+  using Clock = std::chrono::steady_clock;
+  {
+    Session s(48000, 2, 128);
+    const auto t0 = Clock::now();
+    instruments::WeztSynth* first = nullptr;
+    for (int i = 0; i < 1024; ++i) {
+      auto synth = std::make_unique<instruments::WeztSynth>();
+      instruments::WeztSynth* raw = synth.get();
+      const auto id = s.addTrack("I" + std::to_string(i), false, {});
+      CHECK(id >= 0 && s.addInsert(id, std::move(synth), instruments::WeztSynth::descriptor(), 0));
+      if (i == 0) first = raw;
+    }
+    CHECK(s.trackCount() == 1024);
+    MidiEvent on; on.type = MidiEvent::NoteOn; on.a = 69; on.b = 110;
+    first->handleMidi(&on, 1);
+    AudioBuffer out(2, 128), warm(2, 128);
+    for (int i = 0; i < 4; ++i) s.graph().render(out);
+    CHECK(out.peak() > 0.001f);                         // the first track's note is heard through the other 1023 silent instruments
+    const double sec = std::chrono::duration<double>(Clock::now() - t0).count();
+    std::printf("1024 instrument tracks built and rendered in %.1f s\n", sec);
+    CHECK(sec < 120.0);
+  }
+  {
+    Session s(48000, 2, 128);
+    const auto t0 = Clock::now();
+    std::vector<BusId> buses;
+    for (int i = 0; i < 512; ++i) buses.push_back(s.addBus("Aux " + std::to_string(i)));
+    CHECK(buses.size() == 512 && buses.front() >= 0 && buses.back() == buses.front() + 511);
+    std::vector<TrackId> tr;
+    for (int i = 0; i < 512; ++i) {
+      const auto id = s.addTrack("T" + std::to_string(i), true, {0});
+      tr.push_back(id);
+      CHECK(id >= 0 && s.addSend(id, buses[static_cast<std::size_t>(i)], -6.f, true) >= 0);
+    }
+    // one clip on the last track: its sound reaches the master only through its aux send and that bus
+    auto b = std::make_shared<AudioBuffer>(1, 4096);
+    for (std::size_t i = 0; i < 4096; ++i) b->channel(0)[i] = 0.5f;
+    s.track(tr.back())->strip->setGainDb(-100.f);       // the dry path is silent; the send is taken before the fader
+    Clip c = clipOf(b, 0);
+    s.addClip(tr.back(), c);
+    Rig r(s);
+    r.e->transport().play();
+    const Out o = r.run(sizesFor(256));
+    float peak = 0.f;
+    for (float v : o.l) peak = std::max(peak, std::fabs(v));
+    CHECK(peak > 0.1f && peak < 0.5f);                  // 0.5 x -6 dB, panned, through its own bus
+    const double sec = std::chrono::duration<double>(Clock::now() - t0).count();
+    std::printf("512 aux buses with 512 sends built and rendered in %.1f s\n", sec);
+    CHECK(sec < 120.0);
+  }
+}
+
 static void testProcessClip() {
   Session s(48000, 2, 128);
   const std::string dir = (fs::temp_directory_path() / "wezt_procclip").string();
@@ -846,6 +902,7 @@ int main() {
   testConsolidateAndRenderTrack();
   testProcessClip();
   testManyTracks();
+  testManyInstrumentTracksAndAux();
   testStripLaneEdit();
   testPluginFaultReport();
   testPlaybackAndPan();

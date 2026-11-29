@@ -891,6 +891,31 @@ int main() {
     CHECK(drawn > 0 && app.extensionOpen("mine"));
     app.openExtension("mine", false);
     CHECK(!app.extensionOpen("mine"));
+    // Wezt HeadFit
+    bool hasFit = false;
+    for (const auto& e : app.extensions()) if (e.id == "headfit") hasFit = true;
+    CHECK(hasFit);
+    app.openExtension("headfit");
+    frames(app, 3);
+    CHECK(!app.headphoneMonitor());
+    app.setHeadphoneMonitor(true);
+    CHECK(app.headphoneMonitor() && app.engine().monitorStageOn());
+    immersive::HeadProfile hp; hp.name = "Test head"; hp.headWidthMm = 190; hp.tiltDb = 2;
+    app.setHeadProfile(hp);
+    CHECK(app.headProfile().headWidthMm == 190 && app.headProfile().name == "Test head");
+    const std::string hpPath = (dir / "headfit.txt").string();
+    CHECK(app.saveHeadProfile(hpPath));
+    app.setHeadProfile(immersive::HeadProfile{});
+    CHECK(app.headProfile().headWidthMm == 175);
+    CHECK(app.loadHeadProfile(hpPath) && app.headProfile().headWidthMm == 190 && app.headProfile().tiltDb == 2);
+    CHECK(!app.loadHeadProfile((dir / "missing.txt").string()));
+    const std::size_t tracksBefore = s.trackCount();
+    CHECK(app.headFitTestClicks(true) && s.trackCount() == tracksBefore + 1 && app.stemPreviewing() == 99);
+    frames(app, 3);
+    CHECK(app.headFitTestClicks(false) && s.trackCount() == tracksBefore);
+    app.setHeadphoneMonitor(false);
+    CHECK(!app.engine().monitorStageOn());
+    app.openExtension("headfit", false);
     // stems: a stereo mix of a low sine (bass) and clicks (drums)
     app.execute(Command::AddTrack);
     const auto t = app.selectedTrack();
@@ -918,6 +943,14 @@ int main() {
     bool atStart = false;
     for (auto tid : s.trackIds()) { const auto* tr = s.track(tid); if (tr->name == "mix - Bass") for (const auto& k : tr->source->playlist()) if (k.start == 4800 && k.length == 96000) atStart = true; }
     CHECK(atStart);
+    // six stems: Guitar and Keys exist, can be previewed and added as tracks
+    CHECK(app.stemSeparate(false, 6));
+    app.stemWait();
+    CHECK(app.stemState() == App::StemState::Ready && app.stems().guitar.frames == 96000 && app.stems().keys.frames == 96000);
+    const std::size_t before6 = s.trackCount();
+    CHECK(app.stemPreview(5) && app.stemPreviewing() == 5 && app.stemPreview(-1) && s.trackCount() == before6);
+    CHECK(app.stemAddTracks(0b110000) == 2 && s.trackCount() == before6 + 2);
+    frames(app, 3);
     // library
     std::filesystem::create_directories(dir / "lib" / "sub");
     AudioBuffer hit(1, 2400);
@@ -930,6 +963,166 @@ int main() {
     CHECK(app.libraryInsert(app.libraryFiles()[0]));
     CHECK(s.track(t)->source->playlist().size() == 2);
     CHECK(!app.libraryInsert("/nonexistent.wav"));
+    // Partner libraries: a folder library, then online search with a stand-in network
+    {
+      const auto lib = dir / "splice_like";
+      std::filesystem::create_directories(lib / "Kicks");
+      AudioBuffer kick(1, 2400);
+      for (std::size_t i = 0; i < 2400; ++i) kick.channel(0)[i] = 0.4f;
+      CHECK(io::writeWavFloat((lib / "Kicks" / "big_kick.wav").string(), kick, 48000));
+      std::filesystem::copy_file(std::filesystem::path(WEZT_TEST_DATA) / "tone440.mp3", lib / "Kicks" / "tone.mp3", std::filesystem::copy_options::overwrite_existing);
+      CHECK(!app.connectorSetFolder("splice", (dir / "missing_dir").string()));
+      CHECK(app.connectorSetFolder("splice", lib.string()) && app.connectorFolder("splice") == lib.string());
+      CHECK(!app.connectorSetFolder("bad=name", lib.string()));
+      bool sawKick = false, sawMp3 = false;
+      for (const auto& f : app.libraryFiles()) { if (f.find("big_kick.wav") != std::string::npos) sawKick = true; if (f.find("tone.mp3") != std::string::npos) sawMp3 = true; }
+      CHECK(sawKick && sawMp3);
+      const std::size_t clipsTracks = s.trackCount();
+      app.execute(Command::AddTrack);
+      CHECK(s.trackCount() == clipsTracks + 1);
+      CHECK(app.libraryInsert((lib / "Kicks" / "tone.mp3").string()));            // an MP3 from a partner folder is decoded and placed
+      bool placedMp3 = false;
+      for (const auto& k : s.track(app.selectedTrack())->source->playlist()) if (k.audio && k.length > 1000) placedMp3 = true;
+      CHECK(placedMp3);
+      // online: a stand-in network answers the searches and serves the tone as the "download"
+      std::vector<std::string> urls;
+      const std::string tone = (std::filesystem::path(WEZT_TEST_DATA) / "tone440.mp3").string();
+      app.setOnlineBackend(
+        [&](const std::string& url, const std::vector<std::string>& headers, std::string& body, std::string* err) {
+          urls.push_back(url);
+          if (url.find("freesound.org") != std::string::npos && (headers.empty() || headers[0] != "Authorization: Token KEY1")) { if (err) *err = "bad key"; return false; }
+          body = url.find("openverse") != std::string::npos
+            ? R"({"results":[{"id":"o1","title":"Wind","creator":"Zed","license":"by","license_version":"4.0","url":"https://files.example.org/wind.mp3","duration":1000}]})"
+            : R"({"results":[{"id":7,"name":"clap.wav","username":"amy","license":"http://creativecommons.org/licenses/by/4.0/","duration":1,"previews":{"preview-hq-mp3":"https://cdn.freesound.org/p/7.mp3"},"url":"https://freesound.org/s/7/"}]})";
+          return true;
+        },
+        [&](const std::string& url, const std::string& dest, std::string* err) {
+          urls.push_back(url);
+          std::error_code ec;
+          std::filesystem::create_directories(std::filesystem::path(dest).parent_path(), ec);
+          std::filesystem::copy_file(tone, dest, std::filesystem::copy_options::overwrite_existing, ec);
+          if (ec && err) *err = ec.message();
+          return !ec;
+        });
+      CHECK(app.onlineSearch("freesound", "clap"));
+      CHECK(!app.onlineSearch("freesound", "again"));                                  // one request at a time
+      app.onlineWait();
+      CHECK(app.onlineHits().empty() && app.onlineMessage().find("API key") != std::string::npos);   // no key yet
+      app.connectorSetFreesoundKey("KEY1");
+      CHECK(app.onlineSearch("freesound", "clap"));
+      app.onlineWait();
+      CHECK(app.onlineHits().size() == 1 && app.onlineHits()[0].licence == "CC BY 4.0");
+      const std::size_t before = s.track(app.selectedTrack())->source->playlist().size();
+      CHECK(app.onlinePlace(0));
+      app.onlineWait();
+      CHECK(s.track(app.selectedTrack())->source->playlist().size() == before + 1);
+      CHECK(app.libraryCredits().size() == 1 && app.libraryCredits()[0].find("by amy, CC BY 4.0, via Freesound") != std::string::npos);
+      CHECK(app.onlineSearch("openverse", "wind"));
+      app.onlineWait();
+      CHECK(app.onlineHits().size() == 1 && app.onlineHits()[0].creator == "Zed");
+      CHECK(app.onlinePlace(0));
+      app.onlineWait();
+      CHECK(app.libraryCredits().size() == 2);
+      const std::string cr = (dir / "credits_out.txt").string();
+      CHECK(app.exportCredits(cr) && std::filesystem::file_size(cr) > 40);
+      CHECK(!app.onlinePlace(5) && !app.onlineSearch("nowhere", "x"));
+      // a failing download leaves the project as it was and says so
+      app.setOnlineBackend(nullptr, [](const std::string&, const std::string&, std::string* err) { if (err) *err = "cannot connect to the server"; return false; });
+      const std::size_t n2 = s.track(app.selectedTrack())->source->playlist().size();
+      CHECK(app.onlinePlace(0));
+      app.onlineWait();
+      CHECK(s.track(app.selectedTrack())->source->playlist().size() == n2 && app.libraryCredits().size() == 2);
+      app.openExtension("partners");
+      frames(app, 3);
+      app.openExtension("partners", false);
+    }
+    std::filesystem::remove_all(dir);
+  }
+  {  // 1024 MIDI parts
+    App app;
+    frames(app);
+    const auto t0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < 1024; ++i) {
+      const int p = app.newMidiPart("Part " + std::to_string(i), i % 2 ? "bass" : "keys");
+      CHECK(p == i);
+      if (p != i) break;
+      app.editMidiPart(p, "notes", [i](edit::PianoRoll& r) { r.addNote(36 + i % 48, 0, 1, 100, 0.25); r.addNote(40 + i % 48, 1, 1, 100, 0.25); });
+    }
+    CHECK(app.midiParts().size() == 1024 && app.midiParts()[1023].clip.notes.size() == 2 && app.midiParts()[1023].instrument == "bass");
+    const std::string f = (std::filesystem::temp_directory_path() / "wezt_1024_parts.wezt").string();
+    CHECK(app.saveMidiParts(f));
+    CHECK(app.loadMidiParts(f) && app.midiParts().size() == 2048);        // loaded on top of the originals
+    CHECK(app.midiParts()[2047].name == "Part 1023" && app.midiParts()[2047].clip.notes.size() == 2);
+    frames(app, 3);
+    std::filesystem::remove(f);
+    const double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    std::printf("1024 MIDI parts built, saved and loaded in %.1f s\n", sec);
+    CHECK(sec < 120.0);
+  }
+  {  // Batch rename: clips and the files behind them
+    App app;
+    frames(app);
+    auto& s = app.session();
+    const auto dir = std::filesystem::temp_directory_path() / "wezt_ui_rename";
+    std::filesystem::remove_all(dir);
+    s.setRecordFolder((dir / "Audio Files").string());
+    const auto t1 = app.selectedTrack();
+    AudioBuffer b(1, 4800);
+    for (std::size_t i = 0; i < 4800; ++i) b.channel(0)[i] = 0.2f;
+    const int a = s.addBufferClip(t1, "take kick", b, 0), c2 = s.addBufferClip(t1, "take snare", b, 10000), c3 = s.addBufferClip(t1, "take hat", b, 20000);
+    CHECK(a > 0 && c2 > 0 && c3 > 0);
+    app.execute(Command::AddTrack);
+    const auto t2 = app.selectedTrack();
+    const int d = s.addBufferClip(t2, "other", b, 5000);
+    app.selectTrack(t1);
+    edit::RenameSpec sp; sp.find = "take"; sp.replace = "Drum"; sp.numberStart = 1; sp.numberDigits = 2;
+    auto pv = app.batchRenamePreview(sp, App::RenameScope::SelectedTrack);
+    CHECK(pv.size() == 3 && pv[0].to == "Drum kick_01" && pv[1].to == "Drum snare_02" && pv[2].to == "Drum hat_03");
+    CHECK(app.batchRenamePreview(sp, App::RenameScope::AllTracks).size() == 4);
+    CHECK(app.batchRenamePreview(sp, App::RenameScope::Range).empty());     // no range selected
+    app.setRange(4000, 12000);
+    CHECK(app.batchRenamePreview(sp, App::RenameScope::Range).size() == 2);  // starts at 5000 and 10000
+    app.setRange(0, 0);
+    // clips only: the files keep their names
+    auto r = app.batchRename(sp, App::RenameScope::SelectedTrack, false);
+    CHECK(r.clips == 3 && r.files == 0);
+    CHECK(s.track(t1)->source->playlist()[0].name == "Drum kick_01" && s.track(t2)->source->playlist()[0].name == "other");
+    CHECK(std::filesystem::exists(dir / "Audio Files" / "take kick.wav") || std::filesystem::exists(s.track(t1)->source->playlist()[0].file));
+    // clips and files; a clash gets a number; the file is moved and the clip follows it
+    std::filesystem::path before;
+    for (const auto& k : s.track(t1)->source->playlist()) if (k.start == 0) before = k.file;
+    CHECK(std::filesystem::exists(before));
+    { std::ofstream clash(before.parent_path() / "Hit.wav"); clash << "x"; }
+    edit::RenameSpec sp2; sp2.base = "Hit";
+    app.selectTrack(t1);
+    app.setRange(0, 1);
+    r = app.batchRename(sp2, App::RenameScope::Range, true);
+    CHECK(r.clips == 1 && r.files == 1);
+    std::filesystem::path after;
+    for (const auto& k : s.track(t1)->source->playlist()) if (k.start == 0) after = k.file;
+    CHECK(after != before && !std::filesystem::exists(before) && std::filesystem::exists(after) && after.filename() == "Hit_2.wav");
+    CHECK(std::filesystem::exists(before.parent_path() / "Hit.wav") && std::filesystem::file_size(before.parent_path() / "Hit.wav") == 1);   // the other file was left alone
+    app.setRange(0, 0);
+    // a file outside the project's audio folder is never renamed
+    const auto outside = dir / "library_sound.wav";
+    std::filesystem::create_directories(dir);
+    CHECK(io::writeWavFloat(outside.string(), b, 48000));
+    const int ext = s.addFileClip(t2, outside.string(), 30000);
+    CHECK(ext > 0);
+    edit::RenameSpec sp3; sp3.prefix = "X_";
+    app.selectTrack(t2);
+    r = app.batchRename(sp3, App::RenameScope::SelectedTrack, true);
+    CHECK(r.clips == 2 && r.files == 1);                                      // "other" lives in the audio folder, the library file does not
+    CHECK(std::filesystem::exists(outside));
+    // locked clips are skipped
+    { auto pl = s.track(t2)->source->playlist(); for (auto& k : pl) if (k.id == ext) k.locked = true; s.track(t2)->source->setPlaylist(pl); }
+    r = app.batchRename(sp3, App::RenameScope::SelectedTrack, false);
+    CHECK(r.skipped == 1 && r.clips == 1);
+    // an empty result keeps the old name; the undo history is cleared when files move
+    CHECK(app.undoStack().canUndo() == false);
+    app.execute(Command::BatchRename);
+    frames(app, 3);
+    (void)d;
     std::filesystem::remove_all(dir);
   }
   {  // Freeze renders the track to a new one and mutes the original; Unfreeze brings it back

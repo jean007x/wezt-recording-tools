@@ -53,7 +53,10 @@ App::App() {
   session_ = std::make_unique<session::Session>(48000.0, 2, 512);
   engine_ = std::make_unique<Engine>(session_->graph(), 512, 2, 48000.0, 60);
   session_->attach(engine_->context());
+  attachHeadphoneStage();
+  loadHeadProfile();
   registerBuiltInExtensions();
+  connectorLoad();
   metronome_ = prefs_.clickOn;                                    // recording helpers are remembered between runs
   engine_->metronome().setCountOffBars(prefs_.countOffBars);
   engine_->setPreRollFrames(static_cast<std::int64_t>(prefs_.preRollSeconds * session_->sampleRate()));
@@ -198,7 +201,7 @@ bool App::isImplemented(Command c) const {
     case Command::ToolZoomer: case Command::ToolTrimmer: case Command::ToolSelector: case Command::ToolGrabber: case Command::ToolSmart:
     case Command::ToolScrubber: case Command::ToolPencil:
     case Command::CycleEditModes: case Command::CycleEditTools:
-    case Command::Clear: case Command::DeleteSelection: case Command::Duplicate: case Command::Cut: case Command::Copy: case Command::Paste: case Command::SpecialPaste: case Command::SpotDialog: case Command::TimeOperations: case Command::PinTrack: case Command::CaptureClip: case Command::ColorClip: case Command::FreezeTrack: case Command::ProjectBrowser:
+    case Command::Clear: case Command::DeleteSelection: case Command::Duplicate: case Command::Cut: case Command::Copy: case Command::Paste: case Command::SpecialPaste: case Command::SpotDialog: case Command::TimeOperations: case Command::BatchRename: case Command::PinTrack: case Command::CaptureClip: case Command::ColorClip: case Command::FreezeTrack: case Command::ProjectBrowser:
     case Command::MuteClips: case Command::TrimClipToSelection: case Command::TrimStartToInsertion: case Command::TrimEndToInsertion:
     case Command::InsertSilence: case Command::RepeatSelection: case Command::HealSeparation: case Command::StopRecord: case Command::Pause: case Command::ZoomToggle:
     case Command::OnlinePlayback: case Command::PlayHalfSpeed: case Command::LoopRecord: case Command::ConsolidateClip: case Command::BounceTrack: case Command::CommitTrack:
@@ -381,6 +384,7 @@ void App::execute(Command c) {
     case Command::SpecialPaste: showSpecialPaste_ = true; break;
     case Command::SpotDialog: openSpot(); break;
     case Command::TimeOperations: showTimeOps_ = true; break;
+    case Command::BatchRename: showBatchRename_ = true; break;
     case Command::CaptureClip: captureClip(); break;
     case Command::ProjectBrowser: showBrowser_ = true; scanBrowser(); break;
     case Command::FreezeTrack: if (session_->track(selTrack_)) { if (isFrozen(selTrack_)) unfreezeTrack(selTrack_); else freezeTrack(selTrack_); } break;
@@ -890,6 +894,7 @@ void App::drawFileDialog() {
           session_ = std::make_unique<session::Session>(48000.0, 2, 512);
           engine_ = std::make_unique<Engine>(session_->graph(), 512, 2, 48000.0, 60);
           session_->attach(engine_->context());
+          attachHeadphoneStage();
           peaks_.clear(); objects_.clear();
           selTrack_ = session_->addTrack("Audio 1", true);
           markers_.clear(); groups_.clear(); hidden_.clear(); pinned_.clear(); frozen_.clear(); firstTrack_ = 0; sessionName_ = "Untitled Session"; midiParts_.clear(); selPart_ = -1; roll_.load({});
@@ -905,6 +910,7 @@ void App::drawFileDialog() {
             session_ = std::move(loaded);
             engine_ = std::make_unique<Engine>(session_->graph(), 512, 2, session_->sampleRate(), 60);
             session_->attach(engine_->context());
+          attachHeadphoneStage();
             peaks_.clear(); objects_.clear();
             const auto ids = session_->trackIds();
             selTrack_ = ids.empty() ? -1 : ids.front();
@@ -1069,6 +1075,7 @@ void App::frame() {
   if (showSpecialPaste_) drawSpecialPasteWindow();
   if (showSpot_) drawSpotWindow();
   if (showTimeOps_) drawTimeOpsWindow();
+  if (showBatchRename_) drawBatchRenameWindow();
   if (showBrowser_) drawBrowserWindow();
   drawExtensions();
   if (showClips_) drawClipsWindow();

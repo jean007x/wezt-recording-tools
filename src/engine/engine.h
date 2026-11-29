@@ -1,5 +1,6 @@
 #pragma once
 #include <atomic>
+#include <functional>
 #include <vector>
 
 #include "audio/audio_device.h"
@@ -26,6 +27,14 @@ class Engine : public audio::AudioCallback {
  public:
   Engine(Graph& graph, std::size_t maxBlockFrames, std::size_t channels, double sampleRate,
          std::size_t scratchCaptureSeconds = 60);
+
+  // A stage applied to the first two output channels as they go to the device, after the mix and before the click. It is for
+  // monitoring (headphone virtualisation): bounces and exports are rendered elsewhere and never pass through it. Set it while
+  // the device is stopped; switching it on and off is safe at any time.
+  using MonitorStage = std::function<void(float* left, float* right, std::size_t frames)>;
+  void setMonitorStage(MonitorStage s, std::function<void(double sampleRate)> prepare = {}) { monitorStage_ = std::move(s); monitorPrepare_ = std::move(prepare); }   // `prepare` runs when a device starts, with its rate
+  void setMonitorStageOn(bool on) { monitorOn_.store(on, std::memory_order_release); }
+  bool monitorStageOn() const { return monitorOn_.load(std::memory_order_acquire); }
 
   Transport& transport() { return transport_; }
   Metronome& metronome() { return metronome_; }
@@ -71,6 +80,9 @@ class Engine : public audio::AudioCallback {
   std::atomic<std::int64_t> countOffLeft_{0}, countOffTotal_{0};
   std::atomic<bool> countOffRecord_{false};
   std::atomic<bool> halfSpeed_{false};
+  MonitorStage monitorStage_;
+  std::function<void(double)> monitorPrepare_;
+  std::atomic<bool> monitorOn_{false};
   unsigned halfPhase_ = 0;   // audio thread
   std::atomic<std::int64_t> preRoll_{0}, recordAt_{-1}, recordEnd_{-1}, stopAt_{-1};
   void beginRoll(bool record);

@@ -6,6 +6,7 @@
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <cstdio>
 #include <functional>
 
@@ -387,6 +388,123 @@ void App::drawBrowserWindow() {
     if (browserRows_.empty()) ImGui::TextDisabled("No .wezt sessions here.");
   }
   ImGui::EndChild();
+  ImGui::End();
+}
+
+}  // namespace wezt::ui
+
+namespace wezt::ui {
+
+std::vector<App::RenameLine> App::batchRenamePreview(const edit::RenameSpec& spec, RenameScope scope) const {
+  std::vector<RenameLine> lines;
+  std::vector<TrackId> tracks;
+  if (scope == RenameScope::SelectedTrack) { if (session_->track(selTrack_)) tracks.push_back(selTrack_); }
+  else tracks = session_->trackIds();
+  std::vector<std::pair<TrackId, Clip>> items;
+  for (TrackId t : tracks) {
+    for (const Clip& c : session_->track(t)->source->playlist()) {
+      if (scope == RenameScope::Range && !(selEnd_ > selStart_ && c.start >= selStart_ && c.start < selEnd_)) continue;
+      items.emplace_back(t, c);
+    }
+  }
+  std::stable_sort(items.begin(), items.end(), [](const auto& a, const auto& b) { return a.second.start < b.second.start; });   // numbered in timeline order
+  int i = 0;
+  for (const auto& it : items) {
+    const std::string from = it.second.name;
+    lines.push_back({it.first, it.second.id, from, edit::renameOne(from, spec, i++)});
+  }
+  return lines;
+}
+
+App::RenameResult App::batchRename(const edit::RenameSpec& spec, RenameScope scope, bool files) {
+  namespace fs = std::filesystem;
+  RenameResult res;
+  const auto lines = batchRenamePreview(spec, scope);
+  std::error_code ec;
+  const fs::path audioDir = fs::weakly_canonical(fs::path(session_->recordFolder()), ec);
+  std::map<std::string, std::string> movedFiles;   // old path -> new path, so clips that share a file keep sharing it
+  for (const auto& ln : lines) {
+    session::Track* tr = session_->track(ln.track);
+    if (!tr) continue;
+    const std::string newName = ln.to.empty() ? ln.from : ln.to;
+    std::string newFile;
+    const Clip* cur = nullptr;
+    auto pl = tr->source->playlist();
+    for (const Clip& c : pl) if (c.id == ln.clip) cur = &c;
+    if (!cur) continue;
+    if (cur->locked) { ++res.skipped; continue; }
+    std::string oldFile = cur->file;
+    if (files && !oldFile.empty()) {
+      auto done = movedFiles.find(oldFile);
+      if (done != movedFiles.end()) newFile = done->second;
+      else {
+        const fs::path op = fs::weakly_canonical(fs::path(oldFile), ec);
+        const bool inside = !audioDir.empty() && op.string().rfind(audioDir.string(), 0) == 0 && fs::is_regular_file(op, ec);
+        if (inside) {
+          const std::string stem = edit::safeFileStem(newName);
+          fs::path target = op.parent_path() / (stem + op.extension().string());
+          if (target != op) {
+            for (int n = 2; fs::exists(target, ec); ++n) target = op.parent_path() / (stem + "_" + std::to_string(n) + op.extension().string());
+            fs::rename(op, target, ec);
+            if (!ec) { newFile = target.string(); movedFiles[oldFile] = newFile; ++res.files; }
+            else { ++res.skipped; newFile.clear(); }
+          }
+        }
+      }
+    }
+    const bool nameChanged = newName != cur->name;
+    if (!nameChanged && newFile.empty()) continue;
+    WEZT_PAUSED(edited(*session_, ln.track, ln.clip, [&](Clip& c) { c.name = newName; if (!newFile.empty()) c.file = newFile; return true; }));
+    if (nameChanged) ++res.clips;
+  }
+  // other clips that point at a file that has just moved (not part of the batch) keep working
+  if (!movedFiles.empty()) {
+    for (TrackId t : session_->trackIds()) {
+      session::Track* tr = session_->track(t);
+      auto pl = tr->source->playlist();
+      bool any = false;
+      for (Clip& c : pl) { auto it = movedFiles.find(c.file); if (it != movedFiles.end()) { c.file = it->second; any = true; } }
+      if (any) tr->source->setPlaylist(std::move(pl));
+    }
+    undo_.clear();   // older undo steps would put the old file names back
+  }
+  res.message = "Renamed " + std::to_string(res.clips) + " clip(s)" + (files ? " and " + std::to_string(res.files) + " file(s)" : "") + (res.skipped ? ", skipped " + std::to_string(res.skipped) + " (locked or file in use)" : "");
+  setStatus(res.message);
+  return res;
+}
+
+void App::drawBatchRenameWindow() {
+  ImGui::SetNextWindowSize(ImVec2(520, 440), ImGuiCond_FirstUseEver);
+  if (!ImGui::Begin("Batch Rename", &showBatchRename_)) { ImGui::End(); return; }
+  edit::RenameSpec& sp = renameSpec_;
+  auto field = [&](const char* label, int slot, std::string& dst) {
+    ImGui::SetNextItemWidth(220);
+    if (ImGui::InputText(label, renameBuf_[slot], sizeof renameBuf_[slot])) dst = renameBuf_[slot];
+  };
+  ImGui::SetNextItemWidth(200);
+  ImGui::Combo("Clips", &renameScope_, "Selected track\0All tracks\0Inside the selected range\0");
+  field("New name (replaces)", 0, sp.base);
+  field("Find", 1, sp.find); ImGui::SameLine(); ImGui::Checkbox("Match case", &sp.matchCase);
+  field("Replace with", 2, sp.replace);
+  field("Prefix", 3, sp.prefix);
+  field("Suffix", 4, sp.suffix);
+  int letters = static_cast<int>(sp.letters);
+  ImGui::SetNextItemWidth(120);
+  if (ImGui::Combo("Letters", &letters, "Keep\0UPPER\0lower\0")) sp.letters = static_cast<edit::RenameSpec::Case>(letters);
+  bool numbering = sp.numberStart >= 0;
+  if (ImGui::Checkbox("Number", &numbering)) sp.numberStart = numbering ? 1 : -1;
+  if (numbering) { ImGui::SameLine(); ImGui::SetNextItemWidth(80); ImGui::InputInt("from", &sp.numberStart, 0); sp.numberStart = std::max(0, sp.numberStart); ImGui::SameLine(); ImGui::SetNextItemWidth(80); ImGui::InputInt("digits", &sp.numberDigits, 0); sp.numberDigits = std::clamp(sp.numberDigits, 1, 6); }
+  ImGui::Checkbox("Also rename the audio files on disk (cannot be undone)", &renameFiles_);
+  const auto lines = batchRenamePreview(sp, static_cast<RenameScope>(renameScope_));
+  ImGui::Separator();
+  if (ImGui::BeginChild("##renprev", ImVec2(0, -34), true)) {
+    int shown = 0;
+    for (const auto& l : lines) { if (++shown > 200) break; ImGui::TextUnformatted((l.from + "  ->  " + l.to).c_str()); }
+    if (lines.empty()) ImGui::TextDisabled("No clips in this scope.");
+  }
+  ImGui::EndChild();
+  if (ImGui::Button("Rename", ImVec2(120, 0))) batchRename(sp, static_cast<RenameScope>(renameScope_), renameFiles_);
+  ImGui::SameLine(); ImGui::TextDisabled("%zu clip(s)", lines.size());
   ImGui::End();
 }
 

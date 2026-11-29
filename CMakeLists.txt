@@ -29,6 +29,8 @@ add_library(wezt_core
   src/engine/graph.cpp
   src/engine/engine.cpp
   src/io/wav.cpp
+  src/io/http_fetch.cpp
+  src/library/connectors.cpp
   src/io/audio_file.cpp
   src/util/prefs.cpp
   src/ui/logo.cpp
@@ -69,6 +71,7 @@ add_library(wezt_core
   src/midi/midi_input_mac.cpp
   src/music/vocal_fit.cpp
   src/edit/clip_tools.cpp
+  src/edit/batch_rename.cpp
   src/edit/piano_roll.cpp
   src/edit/playlists.cpp
   src/edit/beat_detective.cpp
@@ -87,6 +90,7 @@ add_library(wezt_core
   src/immersive/layout.cpp
   src/immersive/renderer.cpp
   src/immersive/binaural.cpp
+  src/immersive/headfit.cpp
   src/immersive/loudness.cpp
   src/immersive/adm.cpp)
 target_include_directories(wezt_core PUBLIC src include)
@@ -289,6 +293,12 @@ add_executable(wezt_sampler_test tests/test_sampler.cpp)
 target_link_libraries(wezt_sampler_test PRIVATE wezt_core)
 add_test(NAME wezt_sampler_test COMMAND wezt_sampler_test)
 
+if(NOT WIN32)   # the test uses POSIX calls (a stand-in curl script, chmod)
+  add_executable(wezt_connectors_test tests/test_connectors.cpp)
+  target_link_libraries(wezt_connectors_test PRIVATE wezt_core)
+  add_test(NAME wezt_connectors_test COMMAND wezt_connectors_test)
+endif()
+
 add_executable(wezt_immersive_test tests/test_immersive.cpp)
 target_link_libraries(wezt_immersive_test PRIVATE wezt_core)
 add_test(NAME wezt_immersive_test COMMAND wezt_immersive_test)
@@ -333,6 +343,7 @@ if(WEZT_BUILD_UI)
   endif()
   add_executable(wezt_ui_test tests/test_ui.cpp)
   target_link_libraries(wezt_ui_test PRIVATE wezt_ui)
+  target_compile_definitions(wezt_ui_test PRIVATE WEZT_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
   add_test(NAME wezt_ui_test COMMAND wezt_ui_test)
   add_executable(wezt_ui_snapshot tools/ui_snapshot.cpp)
   target_link_libraries(wezt_ui_snapshot PRIVATE wezt_ui)

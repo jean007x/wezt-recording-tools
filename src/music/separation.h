@@ -14,12 +14,16 @@
 
 namespace wezt::music {
 
-struct StemSet { AudioBuffer drums, bass, vocals, other; };
+// `guitar` and `keys` are empty (0 frames) in a four-stem result. In a six-stem result `other` is what is
+// left once guitar and keys are taken out. All stems add back up to the input.
+struct StemSet { AudioBuffer drums, bass, vocals, other, guitar, keys; };
 
 struct SeparationOptions {
   double maxSeconds = 300;        // longer input is refused (the spectrograms are held in memory)
   int medianWidth = 17;           // frames / bins in the harmonic-percussive filters
   double bassCutoffHz = 160;
+  int stems = 4;                  // 4 or 6 (six adds Guitar and Keys, taken out of Other)
+  bool highQuality = false;       // wider filters (slower, cleaner separation of sustained from struck sounds)
 };
 
 // The input must be 1 or 2 channels (mono is treated as dual mono).
@@ -28,6 +32,8 @@ bool separateDsp(const AudioBuffer& mix, double sampleRate, StemSet& out, std::s
 // True when a neural separator is installed and can be run.
 bool externalSeparatorAvailable(std::string* which = nullptr);
 // Runs it on a WAV file and reads the four stems back. Blocking; can take minutes. POSIX only.
-bool separateExternal(const std::string& wavPath, const std::string& workDir, StemSet& out, double& sampleRate, std::string* error = nullptr);
+// `model` picks the Demucs model: "" is the default four-stem one, "htdemucs_6s" gives six stems, "htdemucs_ft" is
+// the slower fine-tuned four-stem one.
+bool separateExternal(const std::string& wavPath, const std::string& workDir, StemSet& out, double& sampleRate, std::string* error = nullptr, const std::string& model = "");
 
 }  // namespace wezt::music

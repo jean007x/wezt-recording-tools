@@ -512,7 +512,28 @@ static void testMetronomeAndCountOff() {
   }
 }
 
+static void testMonitorStage() {
+  Rig r(128);
+  r.g.setOutput(r.g.add(std::make_unique<Sine>(997.0)));
+  r.g.prepare(48000, 2, 128);
+  int prepared = 0; double rateSeen = 0; std::size_t seen = 0;
+  r.e->setMonitorStage([&](float* l, float* rr, std::size_t n) { seen += n; for (std::size_t i = 0; i < n; ++i) { l[i] = 0.f; rr[i] = 0.25f; } }, [&](double rate) { ++prepared; rateSeen = rate; });
+  CHECK(r.start(0, 2));
+  CHECK(prepared == 1 && rateSeen == 48000.0);                   // told the device rate when it starts
+  r.e->transport().play();
+  auto off = runSizes(r, 2, {300});
+  CHECK(seen == 0 && energy(off, 0, 300) > 1e-3);               // off by default: the mix passes untouched
+  r.e->setMonitorStageOn(true);
+  CHECK(r.e->monitorStageOn());
+  auto on = runSizes(r, 2, {300, 77});
+  CHECK(seen == 377 && energy(on, 0, 377) == 0.0);              // on: it replaced left (it sees every frame, odd sizes included)
+  r.e->setMonitorStageOn(false);
+  seen = 0;
+  CHECK(energy(runSizes(r, 2, {200}), 0, 200) > 1e-3 && seen == 0);
+}
+
 int main() {
+  testMonitorStage();
   testMetronomeAndCountOff();
   testPreRoll();
   testPunchRange();
