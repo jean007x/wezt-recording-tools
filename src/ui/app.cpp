@@ -53,6 +53,7 @@ App::App() {
   session_ = std::make_unique<session::Session>(48000.0, 2, 512);
   engine_ = std::make_unique<Engine>(session_->graph(), 512, 2, 48000.0, 60);
   session_->attach(engine_->context());
+  registerBuiltInExtensions();
   metronome_ = prefs_.clickOn;                                    // recording helpers are remembered between runs
   engine_->metronome().setCountOffBars(prefs_.countOffBars);
   engine_->setPreRollFrames(static_cast<std::int64_t>(prefs_.preRollSeconds * session_->sampleRate()));
@@ -1069,6 +1070,7 @@ void App::frame() {
   if (showSpot_) drawSpotWindow();
   if (showTimeOps_) drawTimeOpsWindow();
   if (showBrowser_) drawBrowserWindow();
+  drawExtensions();
   if (showClips_) drawClipsWindow();
   if (showVoiceBank_) drawVoiceBankWindow();
   if (showPlugParams_) drawPluginParamsWindow();
@@ -1139,6 +1141,11 @@ void App::drawMenu() {
   }
   if (ImGui::BeginMenu("Track")) {
     item(Command::NewTrack); item(Command::AddTrack); item(Command::RemoveTrack); item(Command::DuplicateTrack);
+    ImGui::EndMenu();
+  }
+  if (ImGui::BeginMenu("Extensions")) {
+    for (const auto& e : extensions_) if (ImGui::MenuItem(e.name.c_str(), nullptr, extensionOpen(e.id))) openExtension(e.id, !extensionOpen(e.id));
+    if (extensions_.empty()) ImGui::TextDisabled("none installed");
     ImGui::EndMenu();
   }
   if (ImGui::BeginMenu("View")) {

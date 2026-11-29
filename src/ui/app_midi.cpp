@@ -192,12 +192,12 @@ void App::syncLiveMidi() {
     session::Track* tr = findTrackByName(*session_, part.liveTrack);
     if (!tr) continue;   // the track is gone; the binding waits for a track of that name
     const music::MidiClip played = music::applyRealTime(part.clip, part.rt);   // Real-Time Properties
-    const std::uint64_t h = hashPart(played, part.instrument, bpm, sr, tr->source);
+    const std::uint64_t h = hashPart(played, part.instrument, bpm, sr, tr->source) ^ (part.mpe ? 0x9E3779B97F4A7C15ull : 0ull);
     if (h == part.liveHash) continue;
     part.liveHash = h;
     if (part.liveOwned)
       for (auto& in : tr->inserts)
-        if (auto* syn = dynamic_cast<instruments::WeztSynth*>(in.instance)) if (syn->preset() != part.instrument) syn->setPreset(part.instrument);
+        if (auto* syn = dynamic_cast<instruments::WeztSynth*>(in.instance)) { if (syn->preset() != part.instrument) syn->setPreset(part.instrument); syn->setMpe(part.mpe); }
     tr->source->setMidiSequence(session::buildMidiSequence(played, bpm, sr));
   }
   if (previewKey_ >= 0 && previewOffAt_ > 0 && ImGui::GetTime() >= previewOffAt_) previewNote(previewKey_, false);
@@ -363,15 +363,17 @@ void App::pollHardwareMidi() {
       session::Track* tr = findTrackByName(*session_, part.liveTrack);
       if (!tr || !hasInstrument(*tr)) continue;
       hwTrack_ = part.liveTrack;
-      tr->source->auditionNote(m.a, m.b, true);
+      tr->source->auditionNote(m.a, m.b, true, m.channel);
     } else if (m.type == midi::MidiMessage::NoteOff) {
-      if (session::Track* tr = findTrackByName(*session_, hwTrack_)) tr->source->auditionNote(m.a, 0, false);
+      if (session::Track* tr = findTrackByName(*session_, hwTrack_)) tr->source->auditionNote(m.a, 0, false, m.channel);
     } else if (m.type == midi::MidiMessage::Control && m.a == 123) {   // all notes off
       if (session::Track* tr = findTrackByName(*session_, hwTrack_)) tr->source->auditionAllOff();
     } else if (m.type == midi::MidiMessage::Control) {                 // sustain pedal (64), mod wheel (1), ...
-      if (session::Track* tr = target()) tr->source->auditionController(m.a, m.b);
+      if (session::Track* tr = target()) tr->source->auditionController(m.a, m.b, m.channel);
     } else if (m.type == midi::MidiMessage::PitchBend) {
-      if (session::Track* tr = target()) tr->source->auditionPitchBend(m.pitchBendValue() + 8192);
+      if (session::Track* tr = target()) tr->source->auditionPitchBend(m.pitchBendValue() + 8192, m.channel);
+    } else if (m.type == midi::MidiMessage::ChannelPressure) {          // MPE pressure: sent on as controller 128
+      if (session::Track* tr = target()) tr->source->auditionController(128, m.a, m.channel);
     }
   }
 }
@@ -428,7 +430,7 @@ bool App::saveMidiParts(const std::string& sessionPath) const {
   std::error_code ec;
   if (midiParts_.empty()) { fs::remove(path, ec); return true; }
   std::vector<music::MidiClip> clips;
-  for (const MidiPart& p : midiParts_) { music::MidiClip c = p.clip; c.name = p.name + "|" + p.instrument + "|" + p.liveTrack + "|" + (p.liveOwned ? "1" : "0") + "|" + std::to_string(p.rt.transpose) + "," + std::to_string(p.rt.velocity) + "," + std::to_string(p.rt.lengthPct) + "," + std::to_string(p.rt.quantizeGrid) + "," + std::to_string(p.rt.strength); clips.push_back(std::move(c)); }
+  for (const MidiPart& p : midiParts_) { music::MidiClip c = p.clip; c.name = p.name + "|" + p.instrument + "|" + p.liveTrack + "|" + (p.liveOwned ? "1" : "0") + "|" + std::to_string(p.rt.transpose) + "," + std::to_string(p.rt.velocity) + "," + std::to_string(p.rt.lengthPct) + "," + std::to_string(p.rt.quantizeGrid) + "," + std::to_string(p.rt.strength) + "|" + (p.mpe ? "1" : "0"); clips.push_back(std::move(c)); }
   return music::saveMidiFile(path, clips, tempo_);
 }
 
@@ -443,6 +445,7 @@ bool App::loadMidiParts(const std::string& sessionPath) {
     p.instrument = f.size() > 1 && !f[1].empty() ? f[1] : (c.channel == 9 ? "drums" : "keys");
     if (f.size() > 2) p.liveTrack = f[2];
     p.liveOwned = f.size() > 3 && f[3] == "1";
+    p.mpe = f.size() > 5 && f[5] == "1";
     if (f.size() > 4) {   // Real-Time Properties: transpose,velocity,length %,grid,strength
       int tp = 0, vl = 0; double lp = 100, gr = 0, sg = 1;
       if (std::sscanf(f[4].c_str(), "%d,%d,%lf,%lf,%lf", &tp, &vl, &lp, &gr, &sg) == 5) { p.rt.transpose = tp; p.rt.velocity = vl; p.rt.lengthPct = lp; p.rt.quantizeGrid = gr; p.rt.strength = sg; }
@@ -524,6 +527,12 @@ void App::drawPianoRollWindow() {
     ImGui::EndCombo();
   }
   if (ImGui::IsItemHovered()) ImGui::SetTooltip("Sends the keyboard's notes and the MIDI parts to a hardware synth.");
+  if (selPart_ >= 0) {
+    MidiPart& mp = midiParts_[static_cast<std::size_t>(selPart_)];
+    ImGui::SameLine();
+    ImGui::Checkbox("MPE", &mp.mpe);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("MIDI Polyphonic Expression: each note on its own channel, so a controller such as a Seaboard, Osmose or LinnStrument bends, presses and slides one note at a time.");
+  }
   if (selPart_ >= 0 && ImGui::TreeNode("Real-Time Properties")) {
     MidiPart& mp = midiParts_[static_cast<std::size_t>(selPart_)];
     ImGui::TextDisabled("Applied when the part plays; the notes themselves stay as they are.");

@@ -10,6 +10,10 @@
 #if defined(_WIN32)
 #define GLFW_EXPOSE_NATIVE_WIN32
 #include <GLFW/glfw3native.h>
+#include <dwmapi.h>
+#ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
+#define DWMWA_USE_IMMERSIVE_DARK_MODE 20
+#endif
 #elif defined(__APPLE__)
 #define GLFW_EXPOSE_NATIVE_COCOA
 #include <GLFW/glfw3native.h>
@@ -107,6 +111,12 @@ int main(int argc, char** argv) {
 #endif
   if (!window) { std::fprintf(stderr, "Could not open a window\n"); glfwTerminate(); return 1; }
   glfwMakeContextCurrent(window);
+#if defined(_WIN32)
+  {   // a dark title bar to match the program (Windows 10 20H1 and later; older versions ignore it)
+    const BOOL dark = TRUE;
+    DwmSetWindowAttribute(glfwGetWin32Window(window), DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof dark);
+  }
+#endif
   glfwSwapInterval(1);
   IMGUI_CHECKVERSION();
   ImGui::CreateContext();

@@ -199,6 +199,12 @@ class Session {
   bool processClip(TrackId t, int clipId, const std::string& tag, const std::function<bool(AudioBuffer&, double sampleRate, std::string*)>& fn, std::string* error = nullptr, bool followLength = false);
   // followLength: the clip takes the length of what `fn` returns (time-stretch); otherwise it keeps its length.
 
+  // Writes `buf` as a WAV in the audio folder (named after `name`), loads it and puts it on track `t` at `start`. Returns the clip id or -1.
+  int addBufferClip(TrackId t, const std::string& name, const AudioBuffer& buf, std::int64_t start, std::string* error = nullptr);
+
+  // Puts an audio file (WAV) on track `t` at `start` without copying it. Returns the clip id or -1.
+  int addFileClip(TrackId t, const std::string& path, std::int64_t start, std::string* error = nullptr);
+
   // ---- rendering a track ----
   std::string recordFolder() const { return recordFolderFor(); }
   // Consolidate: mixes the clips of a track that lie in [a, b) (gain, fades, gain line; muted clips are silent; no inserts or fader) into

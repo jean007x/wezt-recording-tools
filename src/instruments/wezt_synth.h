@@ -33,6 +33,11 @@ class WeztSynth : public plugins::IPluginInstance {
 
   bool acceptsMidi() const override { return true; }
   void handleMidi(const MidiEvent* events, std::size_t count) override;
+  // MPE (MIDI Polyphonic Expression): each note has its own MIDI channel (channels 2-16 are the "member" channels, 1 is the master), and that
+  // channel's pitch bend, pressure and CC 74 ("slide") act on that note alone: bend up to +-48 semitones, pressure adds loudness, slide opens or
+  // closes the filter by up to an octave and a half. The master channel's bend (+-2 semitones) still moves every note. Off by default.
+  void setMpe(bool on) { mpe_.store(on, std::memory_order_relaxed); }
+  bool mpe() const { return mpe_.load(std::memory_order_relaxed); }
   int activeVoices() const { return active_.load(std::memory_order_relaxed); }
   unsigned droppedEvents() const { return dropped_.load(std::memory_order_relaxed); }
 
@@ -54,8 +59,8 @@ class WeztSynth : public plugins::IPluginInstance {
   struct Drum;
   struct Snap;
   void apply(const MidiEvent& e);
-  void noteOn(int key, int vel);
-  void noteOff(int key);
+  void noteOn(int key, int vel, int ch = 0);
+  void noteOff(int key, int ch = -1);
   void renderVoices(float* l, float* r, std::size_t n);
 
   plugins::ParamTable table_;
@@ -70,6 +75,8 @@ class WeztSynth : public plugins::IPluginInstance {
   std::uint64_t age_ = 0;
   bool sustain_ = false;
   float bend_ = 0.f;  // semitones
+  std::atomic<bool> mpe_{false};
+  float chBend_[16] = {}, chPress_[16] = {}, chSlide_[16] = {};   // MPE: per-channel state (semitones, 0..1, -1..1)
   float mod_ = 0.f;   // mod wheel 0..1: vibrato depth
   double vibPhase_ = 0.0;
   std::atomic<int> active_{0};

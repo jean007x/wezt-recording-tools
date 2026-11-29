@@ -89,9 +89,9 @@ class TrackSource : public Processor {
   void setMidiTargets(std::vector<plugins::IPluginInstance*> targets);
   // Click-a-key preview: starts or stops a note on the track's instruments right away (next audio
   // block), whether or not the transport runs. Single producer. False when the queue is full.
-  bool auditionNote(int key, int velocity, bool on);
-  bool auditionController(int cc, int value);   // sustain pedal (64), mod wheel (1), ... from a hardware keyboard
-  bool auditionPitchBend(int value14);          // 0..16383, 8192 = centre
+  bool auditionNote(int key, int velocity, bool on, int channel = 0);
+  bool auditionController(int cc, int value, int channel = 0);   // 128 stands for channel pressure (MPE); sustain pedal (64), mod wheel (1), ... from a hardware keyboard
+  bool auditionPitchBend(int value14, int channel = 0);          // 0..16383, 8192 = centre
   void auditionAllOff();
   unsigned midiDropped() const { return midiDropped_.load(std::memory_order_relaxed); }
 

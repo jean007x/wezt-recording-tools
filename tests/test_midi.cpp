@@ -392,7 +392,49 @@ void testRealTime() {
   CHECK(music::applyRealTime(c, rt).notes[0].pitch == 0);            // clamped at 0
 }
 
+// Renders a held note for a while and returns the peak frequency estimate by counting zero crossings.
+double synthFreq(instruments::WeztSynth& syn, const std::vector<MidiEvent>& events, std::size_t blocks) {
+  const std::size_t B = 512;
+  AudioBuffer in(2, B), out(2, B);
+  std::size_t crossings = 0, total = 0; float last = 0.f; bool first = true;
+  syn.handleMidi(events.data(), events.size());
+  for (std::size_t b = 0; b < blocks; ++b) {
+    syn.process(in, out);
+    if (b < 2) continue;   // let the attack settle
+    for (std::size_t i = 0; i < B; ++i) { const float v = out.channel(0)[i]; if (!first && last <= 0.f && v > 0.f) ++crossings; last = v; first = false; ++total; }
+  }
+  return static_cast<double>(crossings) * 48000.0 / static_cast<double>(total);
+}
+
+void testMpe() {
+  auto make = [](bool mpe) {
+    auto s = std::make_unique<instruments::WeztSynth>();
+    s->setPreset("pad");
+    s->prepare(48000.0, 512);
+    s->setParameterNormalized(0, 0.0);
+    s->setMpe(mpe);
+    return s;
+  };
+  auto note = [](int key, int ch) { MidiEvent e; e.type = MidiEvent::NoteOn; e.channel = static_cast<std::uint8_t>(ch); e.a = static_cast<std::int16_t>(key); e.b = 100; return e; };
+  auto bend = [](int ch, int v14) { MidiEvent e; e.type = MidiEvent::PitchBend; e.channel = static_cast<std::uint8_t>(ch); e.a = static_cast<std::int16_t>(v14); return e; };
+  // Two notes an octave apart on two member channels; only the first one is bent up by a whole octave-worth? Measure the two notes separately instead:
+  // one note on channel 2 bent +12 semitones (48 semitone range: 12/48 -> 8192 + 8192/4) sounds an octave above the same note unbent.
+  auto a = make(true), b = make(true);
+  const double plain = synthFreq(*a, {note(57, 1)}, 24);
+  const double bent = synthFreq(*b, {note(57, 1), bend(1, 8192 + 2048)}, 24);
+  CHECK(plain > 100 && std::fabs(bent / plain - 2.0) < 0.15);
+  // Without MPE the same member-channel bend is the ordinary +-2 semitone wheel for everything
+  auto c = make(false);
+  const double wheel = synthFreq(*c, {note(57, 1), bend(1, 16383)}, 24);
+  CHECK(std::fabs(wheel / plain - std::pow(2.0, 2.0 / 12.0)) < 0.08);
+  // Two simultaneous notes on different channels: bending channel 3 leaves channel 2's note alone
+  auto d = make(true);
+  const double only2 = synthFreq(*d, {note(57, 1), bend(2, 8192 + 2048)}, 24);   // bend sent for another channel with no note on it
+  CHECK(std::fabs(only2 / plain - 1.0) < 0.08);
+}
+
 int main() {
+  testMpe();
   testRealTime();
   testSynthSampleAccurate();
   testSynthPitchAndRelease();

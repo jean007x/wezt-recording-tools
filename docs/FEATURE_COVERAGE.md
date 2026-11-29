@@ -39,7 +39,7 @@ the window on a real display, real audio hardware, a real MIDI keyboard, commerc
 | Melodyne-style note-level pitch editing, ARA | not built |
 | MIDI Editor, Score Editor | built as the piano roll and score windows (see the rows below) |
 | Real-Time Properties | done for MIDI parts (Piano Roll: transpose, velocity, length %, quantize, applied when the part plays; saved with the session); not for audio clips |
-| MPE | not built |
+| MPE | done in the built-in synth (a per-part MPE switch in the Piano Roll): per-note pitch bend up to ±48 semitones, pressure and CC 74 slide, from a controller on member channels; the master channel still bends everything ±2. Channels are kept through MIDI Out. Not tried with a real MPE controller. Per-note expression is not stored in the part's notes (live playing and playback of the channel messages only) |
 
 ## Mix window
 
@@ -63,9 +63,9 @@ the window on a real display, real audio hardware, a real MIDI keyboard, commerc
 | VST3, CLAP hosting, 32-bit bridge, plug-in scanner / installer | hosting library done and tested with real SDK plug-ins; **View > Plug-ins (VST3, CLAP)...** in the app scans this computer, lists what this build can host and adds one to the selected track (opened sessions rebuild their VST3/CLAP inserts through the same loader). The window itself is compiled on all three platforms but has never been used with a real plug-in on a real screen; the scanner reads headers only, but adding a plug-in runs its code in-process, so without safe mode a crashing plug-in still takes the app down (save first). **Safe mode**: a checkbox in the browser runs a VST3 *effect* in the separate `wezt-bridge` process (shipped next to the app), so its crash or hang silences that insert instead of taking Wezt down; the Plugin Parameters window shows the helper's state; the flag is saved with the session. Instruments work in safe mode too (notes cross the bridge with their sample offsets; tested with a real SDK instrument), and CLAP plug-ins can run in safe mode too (tested bit-identical to in-process with a real CLAP plug-in), but a 32-bit helper is not shipped, and the in-app path is compiled but not exercised with a real plug-in (the bridge library itself is tested with real SDK plug-ins and a killed helper). **Plug-in windows (VST3 and CLAP, Windows and macOS only):** the Plugin Parameters window has an "Open plug-in window" button that puts the plug-in's own editor in a plain window (GLFW, native HWND / NSView), follows the plug-in's resize requests, forwards the plug-in's own control moves to the audio side, and closes the window when the insert is removed. The app-side logic is unit-tested with a fake window host; the VST3/CLAP view code and the native window glue are compiled in CI but have never run with a real plug-in editor (and not at all on Linux, where plug-in windows are not supported yet; CLAP windows use the clap.gui extension (embedded, resize requests followed) and are built the same way; safe-mode plug-ins have no window); AAX, RTAS, TDM not hostable (licensing, DSP hardware) |
 | Immersive: layouts to 9.1.6, VBAP, binaural monitor, ADM BWF export | done; not routed into live audio |
 | AudioSuite-style offline processing | the mastering chain processes files offline; no generic window |
-| Stem Separator | built-in DSP splitter (rough, about -40 dB reconstruction error); an optional Demucs hook exists but is untested; no trained model of our own |
-| Extensions API | not built |
-| Speech-to-Text | not built |
+| Stem Separator | a window in the Extensions menu: split the selected clip, preview each stem alone, add the checked stems as tracks; four stems (Vocals, Drums, Bass, Other), not six; built-in DSP splitter (rough, about -40 dB reconstruction error); an optional Demucs hook exists but is untested; no trained model of our own |
+| Extensions API | a session-wide registry (Extensions menu): windows not tied to any track, drawn through the same interface the built-ins use, and `registerExtension` for a program that embeds the app. Built in: Stem Separator, Sound Library. The partner integrations (Splice, Pro Sound Effects, Soundly, SoundFlow, Forte, Pibox) are services of those companies with their own SDKs; none is included |
+| Speech-to-Text | not built: it needs a trained speech model and there is no local one in this project |
 | Project Browser | done (Ctrl+Alt+Shift+O: lists the .wezt sessions in a folder and three levels below, newest first, double-click to open) |
 | Workspace, Video | not built |
 | AAF / OMF | not built |
@@ -117,6 +117,6 @@ the window on a real display, real audio hardware, a real MIDI keyboard, commerc
 - **Automation lanes on the main timeline: volume, pan and mute.** The "auto" button on a track header cycles off, volume, pan, mute, and draws that lane over the clips (click to add a point, drag to move, right-click to delete; snaps to the grid; undoable; only while the song is stopped, because the audio thread reads the lane while playing). Compiled and unit-tested (`testStripLaneEdit`) but not clicked on a real screen.
 - **Real-world checks still missing:** the window on a real display, real audio hardware, a real MIDI keyboard, commercial (third-party) plug-ins, a real Claude Desktop session, and a real 32-bit helper.
 - **Packaging:** unsigned archives are built by `release.yml`; there are no installers, and no code signing or macOS notarization (those need certificates).
-- **From the reference document:** MPE, Routing Folders,
-  Extensions API, Speech-to-Text, Workspace, Video, AAF/OMF,
+- **From the reference document:** Routing Folders,
+  Speech-to-Text, Workspace, Video, AAF/OMF,
   AU and VST2 loading, AAX/RTAS/TDM (not hostable).

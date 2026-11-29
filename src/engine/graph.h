@@ -82,6 +82,11 @@ class Graph {
   bool remove(NodeId n);                       // ids of other nodes stay valid
   bool connect(NodeId from, NodeId to);        // false if invalid or it would make a cycle; duplicates are ignored
   bool disconnect(NodeId from, NodeId to);
+  // Many connects and disconnects in one go: the processing order and the latencies are worked out once, at endBatch(), and the cycle check
+  // is done once too (each single edit would otherwise redo both, which is cubic when a session with thousands of tracks is rewired).
+  // endBatch() returns false when the new edges made a loop; then it keeps only the edges that do not, as connect() would have.
+  void beginBatch() { batch_ = true; batchAdded_.clear(); }
+  bool endBatch();
   void setOutput(NodeId n) { output_ = n; }
 
   void prepare(double sampleRate, std::size_t channels, std::size_t maxFrames);
@@ -121,6 +126,8 @@ class Graph {
   bool alive(NodeId n) const { return n < nodes_.size() && nodes_[n].proc != nullptr; }
   bool reaches(NodeId from, NodeId target) const;
   void rebuildOrder();
+  bool batch_ = false;
+  std::vector<std::pair<NodeId, NodeId>> batchAdded_;
   void prepareNode(Node& n);
 
   std::vector<Node> nodes_;

@@ -200,23 +200,24 @@ bool TrackSource::auditionPush(const MidiEvent& e) {
   return true;
 }
 
-bool TrackSource::auditionNote(int key, int velocity, bool on) {
+bool TrackSource::auditionNote(int key, int velocity, bool on, int channel) {
   if (key < 0 || key > 127) return false;
   MidiEvent e;
+  e.channel = static_cast<std::uint8_t>(channel & 15);
   e.type = on ? MidiEvent::NoteOn : MidiEvent::NoteOff;
   e.a = static_cast<std::int16_t>(key);
   e.b = static_cast<std::int16_t>(on ? std::clamp(velocity, 1, 127) : 0);
   return auditionPush(e);
 }
 
-bool TrackSource::auditionController(int cc, int value) {
-  if (cc < 0 || cc > 127) return false;
-  MidiEvent e; e.type = MidiEvent::Controller; e.a = static_cast<std::int16_t>(cc); e.b = static_cast<std::int16_t>(std::clamp(value, 0, 127));
+bool TrackSource::auditionController(int cc, int value, int channel) {
+  if (cc < 0 || cc > 128) return false;
+  MidiEvent e; e.channel = static_cast<std::uint8_t>(channel & 15); e.type = MidiEvent::Controller; e.a = static_cast<std::int16_t>(cc); e.b = static_cast<std::int16_t>(std::clamp(value, 0, 127));
   return auditionPush(e);
 }
 
-bool TrackSource::auditionPitchBend(int value14) {
-  MidiEvent e; e.type = MidiEvent::PitchBend; e.a = static_cast<std::int16_t>(std::clamp(value14, 0, 16383));
+bool TrackSource::auditionPitchBend(int value14, int channel) {
+  MidiEvent e; e.channel = static_cast<std::uint8_t>(channel & 15); e.type = MidiEvent::PitchBend; e.a = static_cast<std::int16_t>(std::clamp(value14, 0, 16383));
   return auditionPush(e);
 }
 

@@ -61,6 +61,14 @@ bool Graph::reaches(NodeId from, NodeId target) const {
 
 bool Graph::connect(NodeId from, NodeId to) {
   if (!alive(from) || !alive(to)) return false;
+  if (batch_) {   // checked once, at endBatch()
+    auto& bin = nodes_[to].inputs;
+    if (std::find(bin.begin(), bin.end(), from) != bin.end()) return true;
+    bin.push_back(from);
+    nodes_[to].edgeDelay.emplace_back();
+    batchAdded_.emplace_back(from, to);
+    return true;
+  }
   if (reaches(to, from)) return false;  // to -> ... -> from already exists: adding from -> to makes a cycle
   auto& in = nodes_[to].inputs;
   if (std::find(in.begin(), in.end(), from) != in.end()) return true;  // already connected
@@ -79,9 +87,33 @@ bool Graph::disconnect(NodeId from, NodeId to) {
   const auto k = it - in.begin();
   in.erase(it);
   nodes_[to].edgeDelay.erase(nodes_[to].edgeDelay.begin() + k);
+  if (batch_) return true;
   rebuildOrder();
   if (prepared_) refreshLatency();
   return true;
+}
+
+bool Graph::endBatch() {
+  batch_ = false;
+  rebuildOrder();
+  std::size_t living = 0;
+  for (NodeId i = 0; i < nodes_.size(); ++i) if (alive(i)) ++living;
+  bool ok = true;
+  if (order_.size() != living) {   // a loop: take the new edges out and put them back one at a time, refusing the ones that close a loop
+    const auto added = std::move(batchAdded_);
+    batchAdded_.clear();
+    for (const auto& e : added) {
+      auto& in = nodes_[e.second].inputs;
+      const auto it = std::find(in.begin(), in.end(), e.first);
+      if (it == in.end()) continue;
+      nodes_[e.second].edgeDelay.erase(nodes_[e.second].edgeDelay.begin() + (it - in.begin()));
+      in.erase(it);
+    }
+    rebuildOrder();
+    for (const auto& e : added) ok &= connect(e.first, e.second);
+  } else if (prepared_) refreshLatency();
+  batchAdded_.clear();
+  return ok;
 }
 
 void Graph::rebuildOrder() {  // Kahn's algorithm, O(nodes + edges)

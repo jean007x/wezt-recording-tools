@@ -224,6 +224,28 @@ static void testGraphEditing() {
     g.render(out, 32);
     CHECK(out.peak() > 0.f);
   }
+  {  // batched edits: one sort and one loop check at the end; a loop is refused as connect() would
+    Graph g;
+    auto a = g.add(std::make_unique<Sine>(100)), b = g.add(std::make_unique<Gain>(1.f)), c = g.add(std::make_unique<Gain>(1.f));
+    g.beginBatch();
+    CHECK(g.connect(a, b) && g.connect(b, c) && g.connect(a, b));   // a duplicate is ignored
+    CHECK(g.endBatch());
+    CHECK(!g.connect(c, a));                                         // the order is in place: a loop is still refused
+    g.beginBatch();
+    CHECK(g.connect(c, a));                                          // unchecked while batching ...
+    CHECK(!g.endBatch());                                            // ... and refused at the end
+    CHECK(!g.disconnect(c, a));                                      // it is not there
+    g.setOutput(c);
+    g.prepare(48000, 2, 32);
+    AudioBuffer out;
+    g.render(out, 32);
+    CHECK(out.peak() > 0.f);                                         // a -> b -> c still works
+    g.beginBatch();
+    CHECK(g.disconnect(a, b));
+    CHECK(g.endBatch());
+    g.render(out, 32);
+    CHECK(out.peak() == 0.f);
+  }
   {  // gain changes ramp instead of stepping (no zipper clicks)
     Graph g;
     auto s = g.add(std::make_unique<Impulse>());  // placeholder source: constant 1.0 below

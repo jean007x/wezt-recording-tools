@@ -317,7 +317,7 @@ if(WEZT_BUILD_UI)
     message(FATAL_ERROR "WEZT_IMGUI_DIR must point at a Dear ImGui checkout")
   endif()
   add_library(wezt_ui STATIC
-    src/ui/app.cpp src/ui/app_edit.cpp src/ui/app_mix.cpp src/ui/app_sampler.cpp src/ui/app_immersive.cpp src/ui/app_demo.cpp src/ui/app_assistant.cpp src/ui/app_clips.cpp src/ui/app_midi.cpp src/ui/app_voice.cpp src/ui/app_plugins.cpp src/ui/app_settings.cpp src/ui/intro.cpp src/ui/intro_gl.cpp src/ui/insert_factory.cpp
+    src/ui/app.cpp src/ui/app_edit.cpp src/ui/app_mix.cpp src/ui/app_sampler.cpp src/ui/app_immersive.cpp src/ui/app_demo.cpp src/ui/app_assistant.cpp src/ui/app_clips.cpp src/ui/app_extensions.cpp src/ui/app_midi.cpp src/ui/app_voice.cpp src/ui/app_plugins.cpp src/ui/app_settings.cpp src/ui/intro.cpp src/ui/intro_gl.cpp src/ui/insert_factory.cpp
     ${WEZT_IMGUI_DIR}/imgui.cpp ${WEZT_IMGUI_DIR}/imgui_draw.cpp ${WEZT_IMGUI_DIR}/imgui_tables.cpp ${WEZT_IMGUI_DIR}/imgui_widgets.cpp
     ${WEZT_IMGUI_DIR}/misc/cpp/imgui_stdlib.cpp)
   target_include_directories(wezt_ui PUBLIC src ${WEZT_IMGUI_DIR})
@@ -361,6 +361,9 @@ if(WEZT_BUILD_UI)
       ${WEZT_IMGUI_DIR}/backends/imgui_impl_glfw.cpp ${WEZT_IMGUI_DIR}/backends/imgui_impl_opengl3.cpp)
     target_include_directories(wezt-studio PRIVATE ${WEZT_IMGUI_DIR})
     target_link_libraries(wezt-studio PRIVATE wezt_ui glfw OpenGL::GL)
+    if(WIN32)
+      target_link_libraries(wezt-studio PRIVATE dwmapi)
+    endif()
     if(MSVC)   # a desktop program: no console window behind it (main() stays the entry point)
       set_target_properties(wezt-studio PROPERTIES WIN32_EXECUTABLE TRUE)
       target_link_options(wezt-studio PRIVATE /ENTRY:mainCRTStartup)

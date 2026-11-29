@@ -331,6 +331,7 @@ bool Session::link(Graph::NodeId a, Graph::NodeId b) {
 // Rebuilds every connection from the structures above. Returns false (and leaves the graph
 // without the offending connection) if something would make a loop.
 bool Session::rewire() {
+  graph_.beginBatch();
   unlinkAll();
   bool ok = true;
   for (auto& tp : tracks_) {
@@ -356,6 +357,7 @@ bool Session::rewire() {
   }
   for (std::size_t i = 1; i < buses_.size(); ++i)
     if (buses_[i]) if (Bus* out = bus(buses_[i]->output)) ok &= link(buses_[i]->node, out->node);
+  ok &= graph_.endBatch();   // the order and latencies once, and the loop check once
   graph_.refreshLatency();
   return ok;
 }
@@ -638,6 +640,35 @@ bool Session::removeClip(TrackId id, int clipId) {
   return true;
 }
 
+int Session::addFileClip(TrackId t, const std::string& path, std::int64_t start, std::string* error) {
+  if (!track(t)) { if (error) *error = "no such track"; return -1; }
+  Clip c;
+  c.file = path; c.start = start;
+  const auto name = fs::path(path).stem().string();
+  c.name = name;
+  std::int64_t got = 0;
+  if (!loadWav(path, rate_, c.audio, &got, error) || got <= 0) { if (error && error->empty()) *error = "empty file"; return -1; }
+  c.length = got;
+  return addClip(t, std::move(c));
+}
+
+int Session::addBufferClip(TrackId t, const std::string& name, const AudioBuffer& buf, std::int64_t start, std::string* error) {
+  if (!track(t)) { if (error) *error = "no such track"; return -1; }
+  if (buf.frames == 0) { if (error) *error = "nothing to add"; return -1; }
+  std::error_code ec;
+  fs::create_directories(recordFolderFor(), ec);
+  const std::string stem = safeName(name.empty() ? "audio" : name);
+  fs::path out = fs::path(recordFolderFor()) / (stem + ".wav");
+  for (int n = 2; fs::exists(out); ++n) out = fs::path(recordFolderFor()) / (stem + "_" + std::to_string(n) + ".wav");
+  if (!io::writeWavFloat(out.string(), buf, static_cast<unsigned>(rate_))) { if (error) *error = "could not write " + out.string(); return -1; }
+  Clip c;
+  c.file = out.string(); c.name = name; c.start = start;
+  std::int64_t got = 0;
+  if (!loadWav(c.file, rate_, c.audio, &got, error)) return -1;
+  c.length = got;
+  return addClip(t, std::move(c));
+}
+
 bool Session::processClip(TrackId id, int clipId, const std::string& tag, const std::function<bool(AudioBuffer&, double, std::string*)>& fn, std::string* error, bool followLength) {
   Track* t = track(id);
   if (!t) { if (error) *error = "no such track"; return false; }
@@ -758,8 +789,12 @@ int Session::commitTakes(std::string* error) {
     if (!tp->source->waitIdle()) { if (error) *error = "recording of \"" + tp->name + "\" did not finish in time"; continue; }
     const std::string werr = tp->source->lastError();
     if (!werr.empty() && error) *error = werr;
-    for (const Take& tk : tp->source->collectTakes()) {
+    const auto takes = tp->source->collectTakes();
+    int takeNo = 0;
+    for (const Take& tk : takes) {
       Clip c;
+      if (takes.size() > 1) c.color = static_cast<std::uint8_t>(1 + (takeNo % 8));   // alternate takes get distinct colours so a comp can be followed by eye
+      ++takeNo;
       c.file = tk.path;
       std::int64_t frames = 0;
       std::string e;

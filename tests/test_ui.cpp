@@ -872,6 +872,66 @@ int main() {
     frames(app, 3);
     std::filesystem::remove_all(root);
   }
+  {  // Extensions: the registry, the Stem Separator and the Sound Library
+    App app;
+    frames(app);
+    auto& s = app.session();
+    const auto dir = std::filesystem::temp_directory_path() / "wezt_ui_ext";
+    std::filesystem::remove_all(dir);
+    s.setRecordFolder((dir / "Audio Files").string());
+    bool hasStems = false, hasLib = false;
+    for (const auto& e : app.extensions()) { if (e.id == "stems") hasStems = true; if (e.id == "library") hasLib = true; }
+    CHECK(hasStems && hasLib);
+    int drawn = 0;
+    app.registerExtension({"mine", "My Tool", "a third-party tool", [&drawn](App&) { ++drawn; }});
+    app.openExtension("mine");
+    app.openExtension("stems");
+    app.openExtension("library");
+    frames(app, 3);
+    CHECK(drawn > 0 && app.extensionOpen("mine"));
+    app.openExtension("mine", false);
+    CHECK(!app.extensionOpen("mine"));
+    // stems: a stereo mix of a low sine (bass) and clicks (drums)
+    app.execute(Command::AddTrack);
+    const auto t = app.selectedTrack();
+    auto mix = std::make_shared<AudioBuffer>(2, 96000);
+    for (std::size_t i = 0; i < 96000; ++i) {
+      float v = 0.3f * std::sin(6.2831853f * 80.f * static_cast<float>(i) / 48000.f);
+      if (i % 12000 < 200) v += 0.6f * std::sin(static_cast<float>(i) * 1.7f);
+      mix->channel(0)[i] = v; mix->channel(1)[i] = v;
+    }
+    session::Clip c; c.audio = mix; c.start = 4800; c.length = 96000; c.name = "mix";
+    const int id = s.addClip(t, c);
+    CHECK(!app.stemSeparate(false));                      // nothing selected yet
+    app.selectClip(t, id);
+    CHECK(app.stemSeparate(false));
+    app.stemWait();
+    CHECK(app.stemState() == App::StemState::Ready);
+    CHECK(app.stems().drums.frames == 96000 && app.stems().bass.frames == 96000);
+    float bassE = 0, drumE = 0;
+    for (std::size_t i = 0; i < 96000; ++i) { bassE += app.stems().bass.channel(0)[i] * app.stems().bass.channel(0)[i]; drumE += app.stems().drums.channel(0)[i] * app.stems().drums.channel(0)[i]; }
+    CHECK(bassE > 0.f && drumE > 0.f);
+    const std::size_t before = s.trackCount();
+    CHECK(app.stemPreview(2) && app.stemPreviewing() == 2 && s.trackCount() == before + 1 && app.engine().transport().playing());
+    CHECK(app.stemPreview(-1) && app.stemPreviewing() == -1 && s.trackCount() == before && !app.engine().transport().playing());
+    CHECK(app.stemAddTracks(0b0110) == 2 && s.trackCount() == before + 2);   // Drums and Bass
+    bool atStart = false;
+    for (auto tid : s.trackIds()) { const auto* tr = s.track(tid); if (tr->name == "mix - Bass") for (const auto& k : tr->source->playlist()) if (k.start == 4800 && k.length == 96000) atStart = true; }
+    CHECK(atStart);
+    // library
+    std::filesystem::create_directories(dir / "lib" / "sub");
+    AudioBuffer hit(1, 2400);
+    for (std::size_t i = 0; i < 2400; ++i) hit.channel(0)[i] = 0.5f;
+    CHECK(io::writeWavFloat((dir / "lib" / "kick.wav").string(), hit, 48000));
+    CHECK(io::writeWavFloat((dir / "lib" / "sub" / "snare.wav").string(), hit, 48000));
+    app.libraryAddFolder((dir / "lib").string());
+    CHECK(app.libraryFiles().size() == 2);
+    app.selectTrack(t);
+    CHECK(app.libraryInsert(app.libraryFiles()[0]));
+    CHECK(s.track(t)->source->playlist().size() == 2);
+    CHECK(!app.libraryInsert("/nonexistent.wav"));
+    std::filesystem::remove_all(dir);
+  }
   {  // Freeze renders the track to a new one and mutes the original; Unfreeze brings it back
     App app;
     frames(app);

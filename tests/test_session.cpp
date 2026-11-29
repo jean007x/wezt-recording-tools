@@ -747,8 +747,19 @@ static void testLoopRecording() {
     CHECK(list[0].length == 512 && list[1].length == 512 && list[2].length == 128);
     CHECK(list[0].start == list[1].start && list[1].start == list[2].start);
   }
+  if (list.size() == 3) CHECK(list[0].color == 1 && list[1].color == 2 && list[2].color == 3);   // each take has its own colour
   CHECK(s.track(t)->source->droppedBlocks() == 0);
   fs::remove_all(dir);
+}
+
+static const int kManyTracks = 2048;
+static void testManyTracks() {
+  Session s(48000, 2, 128);
+  for (int i = 0; i < kManyTracks; ++i) CHECK(s.addTrack("A" + std::to_string(i), false, {0, 1}) >= 0);
+  CHECK(s.trackCount() == static_cast<std::size_t>(kManyTracks));
+  AudioBuffer out(2, 128);
+  s.graph().render(out);   // all of them in one block: no cap, no crash
+  CHECK(s.trackCount() == static_cast<std::size_t>(kManyTracks));
 }
 
 static void testProcessClip() {
@@ -834,6 +845,7 @@ int main() {
   testLoopRecording();
   testConsolidateAndRenderTrack();
   testProcessClip();
+  testManyTracks();
   testStripLaneEdit();
   testPluginFaultReport();
   testPlaybackAndPan();

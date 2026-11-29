@@ -52,7 +52,7 @@ struct WeztSynth::Snap {
 
 struct WeztSynth::Voice {
   bool active = false, held = false, sustained = false, releasing = false;
-  int key = 0;
+  int key = 0, ch = 0;
   float vel = 0.f;
   std::uint64_t age = 0;
   double phase[4] = {0, 0, 0, 0}, subPhase = 0;
@@ -92,6 +92,7 @@ void WeztSynth::prepare(double sampleRate, std::size_t maxFrames) {
   drums_.clear();
   drums_.reserve(64);  // note-on never allocates on the audio thread
   midiN_ = 0; sustain_ = false; bend_ = 0.f; mod_ = 0.f; vibPhase_ = 0.0;
+  for (int i = 0; i < 16; ++i) chBend_[i] = chPress_[i] = chSlide_[i] = 0.f;
   // The drum kit is synthesised once per sample rate, one hit per General MIDI drum note, and played back as one-shots.
   kit_.clear();
   for (int pitch : {35, 36, 37, 38, 39, 41, 42, 43, 45, 46, 47, 48, 49, 51}) {
@@ -113,7 +114,7 @@ void WeztSynth::handleMidi(const MidiEvent* events, std::size_t count) {
   std::stable_sort(midi_.begin(), midi_.begin() + static_cast<std::ptrdiff_t>(midiN_), [](const MidiEvent& a, const MidiEvent& b) { return a.offset < b.offset; });
 }
 
-void WeztSynth::noteOn(int key, int vel) {
+void WeztSynth::noteOn(int key, int vel, int ch) {
   if (key < 0 || key > 127) return;
   const float v = std::pow(static_cast<float>(std::clamp(vel, 1, 127)) / 127.f, 1.5f);
   if (table_.plain(Mode) >= 0.5) {
@@ -130,13 +131,13 @@ void WeztSynth::noteOn(int key, int vel) {
     if (!pick) for (auto& vo : *voices_) if (!pick || vo.age < pick->age) pick = &vo;
   }
   *pick = Voice();
-  pick->active = true; pick->held = true; pick->key = key; pick->vel = v; pick->age = ++age_;
+  pick->active = true; pick->held = true; pick->key = key; pick->ch = ch & 15; pick->vel = v; pick->age = ++age_;
   for (int u = 0; u < 4; ++u) pick->phase[u] = std::fmod(0.37 * u + key * 0.113, 1.0);
 }
 
-void WeztSynth::noteOff(int key) {
+void WeztSynth::noteOff(int key, int ch) {
   for (auto& v : *voices_) {
-    if (!v.active || !v.held || v.key != key) continue;
+    if (!v.active || !v.held || v.key != key || (ch >= 0 && v.ch != ch)) continue;
     v.held = false;
     if (sustain_) v.sustained = true;
     else { v.releasing = true; v.relStart = v.env; v.relPos = 0; }
@@ -145,11 +146,18 @@ void WeztSynth::noteOff(int key) {
 
 void WeztSynth::apply(const MidiEvent& e) {
   switch (e.type) {
-    case MidiEvent::NoteOn: if (e.b > 0) noteOn(e.a, e.b); else noteOff(e.a); break;
-    case MidiEvent::NoteOff: noteOff(e.a); break;
-    case MidiEvent::PitchBend: bend_ = (static_cast<float>(std::clamp<int>(e.a, 0, 16383)) - 8192.f) / 8192.f * 2.f; break;
+    case MidiEvent::NoteOn: if (e.b > 0) noteOn(e.a, e.b, e.channel); else noteOff(e.a, mpe() ? e.channel : -1); break;
+    case MidiEvent::NoteOff: noteOff(e.a, mpe() ? e.channel : -1); break;
+    case MidiEvent::PitchBend: {
+      const float norm = (static_cast<float>(std::clamp<int>(e.a, 0, 16383)) - 8192.f) / 8192.f;
+      if (mpe() && (e.channel & 15) != 0) chBend_[e.channel & 15] = norm * 48.f;   // member channel: this note only
+      else bend_ = norm * 2.f;
+      break;
+    }
     case MidiEvent::Controller:
-      if (e.a == 1) mod_ = static_cast<float>(std::clamp<int>(e.b, 0, 127)) / 127.f;
+      if (mpe() && (e.channel & 15) != 0 && e.a == 74) chSlide_[e.channel & 15] = (static_cast<float>(std::clamp<int>(e.b, 0, 127)) - 64.f) / 64.f;
+      else if (mpe() && (e.channel & 15) != 0 && e.a == 128) chPress_[e.channel & 15] = static_cast<float>(std::clamp<int>(e.b, 0, 127)) / 127.f;   // 128 stands for channel pressure
+      else if (e.a == 1) mod_ = static_cast<float>(std::clamp<int>(e.b, 0, 127)) / 127.f;
       else if (e.a == 64) {
         const bool down = e.b >= 64;
         if (sustain_ && !down) for (auto& v : *voices_) if (v.active && v.sustained) { v.sustained = false; v.releasing = true; v.relStart = v.env; v.relPos = 0; }
@@ -181,7 +189,9 @@ void WeztSynth::renderVoices(float* L, float* R, std::size_t n) {
   const float bendMul = std::pow(2.f, (bend_ + vib) / 12.f);
   for (auto& v : *voices_) {
     if (!v.active) continue;
-    const double f0 = 440.0 * std::pow(2.0, (v.key - 69) / 12.0) * bendMul;
+    const bool mp = mpe() && v.ch != 0;
+    const double f0 = 440.0 * std::pow(2.0, (v.key - 69 + (mp ? chBend_[v.ch] : 0.f)) / 12.0) * bendMul;
+    const float vcut = mp ? std::pow(2.f, chSlide_[v.ch] * 1.5f) : 1.f, vamp = mp ? 1.f + 0.6f * chPress_[v.ch] : 1.f;
     const int U = s.unison;
     double inc[4]; float vl[4], vr[4];
     for (int u = 0; u < U; ++u) {
@@ -217,11 +227,11 @@ void WeztSynth::renderVoices(float* L, float* R, std::size_t n) {
         v.subPhase += f0 * 0.5 / rate_; if (v.subPhase >= 1.0) v.subPhase -= 1.0;
         l += sub; r += sub;
       }
-      const float cut = std::clamp(s.cutoff + s.envCut * v.env * (0.4f + 0.6f * v.vel), 40.f, static_cast<float>(rate_) * 0.45f);
+      const float cut = std::clamp((s.cutoff + s.envCut * v.env * (0.4f + 0.6f * v.vel)) * vcut, 40.f, static_cast<float>(rate_) * 0.45f);
       const float a = 1.f - std::exp(-2.f * static_cast<float>(kPi) * cut / static_cast<float>(rate_));
       v.lpA += a * (l - v.lpA); v.lpB += a * (v.lpA - v.lpB);
       v.lpC += a * (r - v.lpC); v.lpD += a * (v.lpC - v.lpD);
-      const float g = v.env * v.vel * s.gain * 1.41f;
+      const float g = v.env * v.vel * s.gain * 1.41f * vamp;
       L[i] += v.lpB * g * lp;
       R[i] += v.lpD * g * rp;
     }

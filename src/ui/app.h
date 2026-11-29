@@ -4,6 +4,8 @@
 // rasteriser used for screenshots) turns the draw data into pixels. The UI is immediate-mode, so it
 // keeps no widget tree in memory and sleeps when nothing moves.
 #include <array>
+#include <future>
+#include "music/separation.h"
 #include <map>
 #include <set>
 #include <functional>
@@ -143,6 +145,29 @@ class App {
   // Special Paste: `repeats` copies in a row, `gapSeconds` apart; merge keeps what is underneath instead of replacing it.
   // Capture Clip: the selected range on the selected track becomes a clip of its own.
   bool captureClip();
+
+  // ---- Extensions: session-wide tools that are not tied to a track (the Extensions menu). The built-in ones are the Stem Separator and the Sound
+  // Library; a program that embeds the app can register more. An extension draws its own window contents through ImGui and uses the App's public calls.
+  struct Extension { std::string id, name, description; std::function<void(App&)> draw; };
+  void registerExtension(Extension e);
+  const std::vector<Extension>& extensions() const { return extensions_; }
+  void openExtension(const std::string& id, bool open = true);
+  bool extensionOpen(const std::string& id) const { return openExtensions_.count(id) != 0; }
+  // Stem Separator: splits the selected clip into Vocals, Drums, Bass and Other (the built-in DSP splitter, or Demucs when it is installed).
+  enum class StemState { Idle, Working, Ready, Failed };
+  bool stemSeparate(bool preferNeural);      // starts it in the background; false when no clip is selected
+  void stemWait();                           // blocks until a running split is done (tests)
+  StemState stemState() const { return stemState_; }
+  const std::string& stemMessage() const { return stemMessage_; }
+  const music::StemSet& stems() const { return stemSet_; }
+  bool stemPreview(int index);               // plays one stem alone from the start; -1 stops
+  int stemPreviewing() const { return stemPreviewIdx_; }
+  int stemAddTracks(unsigned mask);          // a new track per stem whose bit is set (bit 0 Vocals, 1 Drums, 2 Bass, 3 Other); returns how many
+  // Sound Library: audio files in folders you choose; audition and put on a track at the playhead.
+  void libraryAddFolder(const std::string& dir);
+  const std::vector<std::string>& libraryFiles() const { return libraryFiles_; }
+  bool libraryInsert(const std::string& path);   // on the selected track at the playhead
+  void libraryScan();
   // Project Browser: the sessions (.wezt files) found in a folder and the folders below it (three levels), newest first.
   struct ProjectEntry { std::string path, name; std::uintmax_t bytes = 0; std::int64_t modified = 0; };
   static std::vector<ProjectEntry> scanProjects(const std::string& dir);
@@ -209,7 +234,7 @@ class App {
   // ---- MIDI parts: note lists edited in the piano roll and the score, saved next to the session ----
   // `liveTrack` names the track whose instruments play this part live from the sequencer (empty = the
   // part only plays when rendered). `liveOwned` marks a track Wezt made for it (it follows the part's instrument).
-  struct MidiPart { std::string name, instrument = "keys"; music::MidiClip clip; music::RealTime rt; std::string liveTrack; bool liveOwned = false; std::uint64_t liveHash = 0; };
+  struct MidiPart { std::string name, instrument = "keys"; music::MidiClip clip; music::RealTime rt; bool mpe = false; std::string liveTrack; bool liveOwned = false; std::uint64_t liveHash = 0; };
   const std::vector<MidiPart>& midiParts() const { return midiParts_; }
   int selectedMidiPart() const { return selPart_; }
   void selectMidiPart(int i) {
@@ -314,6 +339,17 @@ class App {
   void pasteClip();
   void openSpot();
   void drawTimeOpsWindow();
+  void drawExtensions();
+  void drawStemSeparator();
+  void drawSoundLibrary();
+  void registerBuiltInExtensions();
+  void stemStopPreview();
+  void stemPoll();
+  std::vector<Extension> extensions_; std::set<std::string> openExtensions_;
+  StemState stemState_ = StemState::Idle; std::string stemMessage_; music::StemSet stemSet_; std::int64_t stemStart_ = 0; std::string stemName_;
+  struct StemResult { bool ok = false; std::string message; music::StemSet set; };
+  std::future<StemResult> stemFuture_; int stemPreviewIdx_ = -1; session::TrackId stemPreviewTrack_ = -1; std::vector<session::TrackId> stemSoloAside_;
+  std::vector<std::string> libraryDirs_, libraryFiles_; std::string libraryFilter_; std::string libraryPreviewTrackName_;
   void drawBrowserWindow();
   bool showBrowser_ = false; std::string browserDir_; std::vector<ProjectEntry> browserRows_;
   bool showTimeOps_ = false; double timeOpsLen_ = 1.0;
