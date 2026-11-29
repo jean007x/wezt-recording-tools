@@ -197,7 +197,7 @@ bool App::isImplemented(Command c) const {
     case Command::ToolZoomer: case Command::ToolTrimmer: case Command::ToolSelector: case Command::ToolGrabber: case Command::ToolSmart:
     case Command::ToolScrubber: case Command::ToolPencil:
     case Command::CycleEditModes: case Command::CycleEditTools:
-    case Command::Clear: case Command::DeleteSelection: case Command::Duplicate: case Command::Cut: case Command::Copy: case Command::Paste: case Command::SpecialPaste: case Command::SpotDialog: case Command::TimeOperations: case Command::PinTrack: case Command::CaptureClip: case Command::ColorClip:
+    case Command::Clear: case Command::DeleteSelection: case Command::Duplicate: case Command::Cut: case Command::Copy: case Command::Paste: case Command::SpecialPaste: case Command::SpotDialog: case Command::TimeOperations: case Command::PinTrack: case Command::CaptureClip: case Command::ColorClip: case Command::FreezeTrack: case Command::ProjectBrowser:
     case Command::MuteClips: case Command::TrimClipToSelection: case Command::TrimStartToInsertion: case Command::TrimEndToInsertion:
     case Command::InsertSilence: case Command::RepeatSelection: case Command::HealSeparation: case Command::StopRecord: case Command::Pause: case Command::ZoomToggle:
     case Command::OnlinePlayback: case Command::PlayHalfSpeed: case Command::LoopRecord: case Command::ConsolidateClip: case Command::BounceTrack: case Command::CommitTrack:
@@ -381,6 +381,8 @@ void App::execute(Command c) {
     case Command::SpotDialog: openSpot(); break;
     case Command::TimeOperations: showTimeOps_ = true; break;
     case Command::CaptureClip: captureClip(); break;
+    case Command::ProjectBrowser: showBrowser_ = true; scanBrowser(); break;
+    case Command::FreezeTrack: if (session_->track(selTrack_)) { if (isFrozen(selTrack_)) unfreezeTrack(selTrack_); else freezeTrack(selTrack_); } break;
     case Command::ColorClip: { const int cur = selectedClipColor(); setClipColor(selTrack_, selClip_, (cur + 1) % 9); break; }
     case Command::PinTrack: if (session_->track(selTrack_)) { togglePinned(selTrack_); setStatus(trackPinned(selTrack_) ? "Track pinned" : "Track unpinned"); } break;
     case Command::SeparateClip: splitSelectedClip(); break;
@@ -467,6 +469,39 @@ void App::splitSelectedClip() {
 
 // Capture Clip: the selected range of the track becomes a clip of its own (cut out of the clips it lies in, which keep what is outside).
 // Clip colour: 0 is the track's own colour, 1..8 the palette.
+// Freeze: the track is rendered (inserts, fades and gain included) to a new track and the original is muted, so the inserts stop using the CPU
+// while the frozen track plays. Unfreeze removes the rendered track and brings the original back.
+bool App::freezeTrack(TrackId id) {
+  session::Track* t = session_->track(id);
+  if (!t) return false;
+  if (isFrozen(id)) { setStatus("The track is already frozen"); return false; }
+  std::int64_t b = 0;
+  for (const auto& k : t->source->playlist()) b = std::max(b, k.start + k.length);
+  if (b <= 0) { setStatus("Nothing on the track to freeze"); return false; }
+  const bool wasMuted = t->strip->muted();
+  std::string err;
+  TrackId nt = -1;
+  WEZT_PAUSED(nt = session_->renderTrackToNewTrack(id, 0, b, true, &err));
+  if (nt < 0) { setStatus("Freeze: " + err); return false; }
+  if (session::Track* f = session_->track(nt)) f->name = t->name + " (frozen)";
+  frozen_[id] = {nt, wasMuted};
+  selTrack_ = nt;
+  setStatus("Frozen: the track plays from a rendered copy (Freeze again to bring it back)");
+  return true;
+}
+
+bool App::unfreezeTrack(TrackId id) {
+  auto it = frozen_.find(id);
+  if (it == frozen_.end()) return false;
+  const auto fr = it->second;
+  frozen_.erase(it);
+  WEZT_PAUSED(session_->removeTrack(fr.first));
+  if (session::Track* t = session_->track(id)) t->strip->setMute(fr.second);
+  selTrack_ = id;
+  setStatus("Unfrozen: the original track plays again");
+  return true;
+}
+
 int App::selectedClipColor() const {
   const session::Track* t = session_->track(selTrack_);
   if (t) for (const auto& c : t->source->playlist()) if (c.id == selClip_) return c.color;
@@ -856,7 +891,7 @@ void App::drawFileDialog() {
           session_->attach(engine_->context());
           peaks_.clear(); objects_.clear();
           selTrack_ = session_->addTrack("Audio 1", true);
-          markers_.clear(); groups_.clear(); hidden_.clear(); pinned_.clear(); firstTrack_ = 0; sessionName_ = "Untitled Session"; midiParts_.clear(); selPart_ = -1; roll_.load({});
+          markers_.clear(); groups_.clear(); hidden_.clear(); pinned_.clear(); frozen_.clear(); firstTrack_ = 0; sessionName_ = "Untitled Session"; midiParts_.clear(); selPart_ = -1; roll_.load({});
           if (device_ && _was) { device_->stop(); std::string e2; device_->open(audio::AudioConfig{}, engine_.get(), &e2); }
         });
         ok = true;
@@ -872,7 +907,7 @@ void App::drawFileDialog() {
             peaks_.clear(); objects_.clear();
             const auto ids = session_->trackIds();
             selTrack_ = ids.empty() ? -1 : ids.front();
-            markers_.clear(); groups_.clear(); hidden_.clear(); pinned_.clear(); firstTrack_ = 0; sessionName_ = nameOf(dialogPath_);
+            markers_.clear(); groups_.clear(); hidden_.clear(); pinned_.clear(); frozen_.clear(); firstTrack_ = 0; sessionName_ = nameOf(dialogPath_);
             if (device_ && _was) { device_->stop(); std::string e2; device_->open(audio::AudioConfig{}, engine_.get(), &e2); }
           });
           ok = true;
@@ -1033,6 +1068,7 @@ void App::frame() {
   if (showSpecialPaste_) drawSpecialPasteWindow();
   if (showSpot_) drawSpotWindow();
   if (showTimeOps_) drawTimeOpsWindow();
+  if (showBrowser_) drawBrowserWindow();
   if (showClips_) drawClipsWindow();
   if (showVoiceBank_) drawVoiceBankWindow();
   if (showPlugParams_) drawPluginParamsWindow();

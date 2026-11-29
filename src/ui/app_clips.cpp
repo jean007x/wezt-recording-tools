@@ -1,7 +1,11 @@
 // Clips window: every clip on every track in one list, and the playlists (alternate takes) of the
 // selected track.
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
 #include <cstdio>
 #include <functional>
 
@@ -321,6 +325,68 @@ void App::drawTimeOpsWindow() {
   if (ImGui::Button("Cut time", ImVec2(150, 0))) cutTime(selStart_, selEnd_);
   ImGui::EndDisabled();
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("Removes the selected range from every track and closes the gap.");
+  ImGui::End();
+}
+
+}  // namespace wezt::ui
+
+namespace wezt::ui {
+
+std::vector<App::ProjectEntry> App::scanProjects(const std::string& dir) {
+  namespace fs = std::filesystem;
+  std::vector<ProjectEntry> rows;
+  std::error_code ec;
+  if (dir.empty() || !fs::is_directory(dir, ec)) return rows;
+  const fs::path root(dir);
+  for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
+    if (it.depth() > 3) { it.disable_recursion_pending(); continue; }
+    std::error_code e2;
+    if (!it->is_regular_file(e2) || it->path().extension() != ".wezt") continue;
+    ProjectEntry r;
+    r.path = it->path().string();
+    r.name = it->path().stem().string();
+    r.bytes = it->file_size(e2);
+    r.modified = static_cast<std::int64_t>(std::chrono::duration_cast<std::chrono::seconds>(it->last_write_time(e2).time_since_epoch()).count());
+    rows.push_back(std::move(r));
+  }
+  std::sort(rows.begin(), rows.end(), [](const ProjectEntry& a, const ProjectEntry& b) { return a.modified != b.modified ? a.modified > b.modified : a.name < b.name; });
+  return rows;
+}
+
+void App::scanBrowser() {
+  if (browserDir_.empty()) {
+    const std::string last = prefs_.recent.empty() ? std::string() : prefs_.recent.front();
+    browserDir_ = last.empty() ? std::filesystem::current_path().string() : std::filesystem::path(last).parent_path().string();
+  }
+  browserRows_ = scanProjects(browserDir_);
+}
+
+void App::drawBrowserWindow() {
+  ImGui::SetNextWindowSize(ImVec2(520, 360), ImGuiCond_FirstUseEver);
+  if (!ImGui::Begin("Project Browser", &showBrowser_)) { ImGui::End(); return; }
+  char buf[512];
+  std::snprintf(buf, sizeof buf, "%s", browserDir_.c_str());
+  ImGui::SetNextItemWidth(-70);
+  if (ImGui::InputText("##bdir", buf, sizeof buf, ImGuiInputTextFlags_EnterReturnsTrue)) setBrowserFolder(buf);
+  else browserDir_ = buf;
+  ImGui::SameLine();
+  if (ImGui::Button("Scan")) scanBrowser();
+  ImGui::TextDisabled("%zu sessions in this folder and the three levels below it. Double-click to open.", browserRows_.size());
+  if (ImGui::BeginChild("##brows", ImVec2(0, 0), true)) {
+    for (const auto& r : browserRows_) {
+      char when[32] = "";
+      const std::time_t tt = static_cast<std::time_t>(r.modified);
+      if (const std::tm* tmv = std::localtime(&tt)) std::strftime(when, sizeof when, "%Y-%m-%d %H:%M", tmv);
+      const std::string label = r.name + "   " + when + "   " + std::to_string(r.bytes / 1024 + 1) + " KB##" + r.path;
+      if (ImGui::Selectable(label.c_str(), false, ImGuiSelectableFlags_AllowDoubleClick) && ImGui::IsMouseDoubleClicked(0)) {
+        openFileAction("open"); dialogPath_ = r.path;
+        showBrowser_ = false;
+      }
+      if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", r.path.c_str());
+    }
+    if (browserRows_.empty()) ImGui::TextDisabled("No .wezt sessions here.");
+  }
+  ImGui::EndChild();
   ImGui::End();
 }
 

@@ -143,6 +143,16 @@ class App {
   // Special Paste: `repeats` copies in a row, `gapSeconds` apart; merge keeps what is underneath instead of replacing it.
   // Capture Clip: the selected range on the selected track becomes a clip of its own.
   bool captureClip();
+  // Project Browser: the sessions (.wezt files) found in a folder and the folders below it (three levels), newest first.
+  struct ProjectEntry { std::string path, name; std::uintmax_t bytes = 0; std::int64_t modified = 0; };
+  static std::vector<ProjectEntry> scanProjects(const std::string& dir);
+  void scanBrowser();
+  void setBrowserFolder(const std::string& dir) { browserDir_ = dir; scanBrowser(); }
+  const std::vector<ProjectEntry>& browserRows() const { return browserRows_; }
+  // Freeze: renders the track to a new track and mutes the original; Unfreeze undoes it. Toggled with Ctrl+Alt+Shift+F.
+  bool freezeTrack(session::TrackId t);
+  bool unfreezeTrack(session::TrackId t);
+  bool isFrozen(session::TrackId t) const { return frozen_.count(t) != 0; }
   // Clip colour: 0 = the track's colour, 1..8 = palette. The Clip FX window has swatches; Ctrl+Alt+K cycles.
   int selectedClipColor() const;
   bool setClipColor(session::TrackId t, int clipId, int color);
@@ -304,6 +314,8 @@ class App {
   void pasteClip();
   void openSpot();
   void drawTimeOpsWindow();
+  void drawBrowserWindow();
+  bool showBrowser_ = false; std::string browserDir_; std::vector<ProjectEntry> browserRows_;
   bool showTimeOps_ = false; double timeOpsLen_ = 1.0;
   void drawSpecialPasteWindow();
   void drawSpotWindow();
@@ -372,6 +384,7 @@ class App {
   std::vector<TrackGroup> groups_;
   bool allGroupActive_ = false;
   std::set<session::TrackId> hidden_, pinned_;
+  std::map<session::TrackId, std::pair<session::TrackId, bool>> frozen_;   // original -> (rendered track, original was muted)
   int firstTrack_ = 0, trackLevel_ = 1, gridIdx_ = 2, nudgeIdx_ = 3;
   float waveScale_ = 1.f, viewWidthPx_ = 1000.f;
   bool showWaves_ = true, showMixFloat_ = false, showVolAuto_ = false; int autoLane_ = 0;   // autoLane_: 0 = volume, 1 = pan   // showVolAuto_: draw/edit volume automation on the timeline

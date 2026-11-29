@@ -33,7 +33,7 @@ const CommandInfo kCommands[] = {
   {Command::ToolZoomer,"Zoomer"},{Command::ToolTrimmer,"Trimmer"},{Command::ToolSelector,"Selector"},
   {Command::ToolGrabber,"Grabber"},{Command::ToolScrubber,"Scrubber"},{Command::ToolPencil,"Pencil"},
   {Command::ToolSmart,"Smart Tool"},{Command::CycleEditTools,"Cycle Edit Tools"},
-  {Command::Undo,"Undo"},{Command::Redo,"Redo"},{Command::Cut,"Cut"},{Command::Copy,"Copy"},{Command::Paste,"Paste"},{Command::SpecialPaste,"Special Paste"},{Command::SpotDialog,"Spot Dialog"},{Command::TimeOperations,"Time Operations"},{Command::PinTrack,"Pin Track"},{Command::CaptureClip,"Capture Clip"},{Command::ColorClip,"Clip Colour"},
+  {Command::Undo,"Undo"},{Command::Redo,"Redo"},{Command::Cut,"Cut"},{Command::Copy,"Copy"},{Command::Paste,"Paste"},{Command::SpecialPaste,"Special Paste"},{Command::SpotDialog,"Spot Dialog"},{Command::TimeOperations,"Time Operations"},{Command::PinTrack,"Pin Track"},{Command::CaptureClip,"Capture Clip"},{Command::ColorClip,"Clip Colour"},{Command::FreezeTrack,"Freeze / Unfreeze Track"},{Command::ProjectBrowser,"Project Browser"},
   {Command::Clear,"Clear"},{Command::SelectAll,"Select All"},{Command::Duplicate,"Duplicate"},
   {Command::RepeatSelection,"Repeat"},{Command::SeparateClip,"Separate Clip"},{Command::HealSeparation,"Heal Separation"},
   {Command::ConsolidateClip,"Consolidate Clip"},{Command::InsertSilence,"Insert Silence"},{Command::StripSilence,"Strip Silence"},
@@ -191,6 +191,8 @@ Keymap Keymap::protoolsDefaults() {
   b(Key::P, kCtrl | kShift, C::PinTrack);
   b(Key::R, kCtrl, C::CaptureClip);
   b(Key::K, kCtrl | kAlt, C::ColorClip);
+  b(Key::F, kCtrl | kAlt | kShift, C::FreezeTrack);
+  b(Key::B, kCtrl | kAlt, C::ProjectBrowser);
   b(Key::B, kCtrl, C::Clear);
   b(Key::A, kCtrl, C::SelectAll);
   b(Key::D, kCtrl, C::Duplicate);

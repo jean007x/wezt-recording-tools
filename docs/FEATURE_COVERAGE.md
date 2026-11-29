@@ -50,7 +50,7 @@ the window on a real display, real audio hardware, a real MIDI keyboard, commerc
 | Thin Automation | done (`AutomationLane::thin`) |
 | VCA masters | done (summed dB, saved/loaded); no strip in the Mix window yet |
 | Aux inputs | covered by buses; Routing Folders, Master Fader, Video tracks as separate track types not built |
-| Commit / Freeze | offline bounce, Commit Track and Bounce Track (to a new track) exist; Freeze is not built |
+| Commit / Freeze | offline bounce, Commit Track and Bounce Track (to a new track), and Freeze / Unfreeze (Ctrl+Alt+Shift+F: renders to a new track, mutes the original; Unfreeze reverses it) |
 | Track Pin, Playlist colour coding | Track Pin done (P on the header, Ctrl+Shift+P: pinned tracks stay at the top while the rest scroll); clip colours done (Clip FX window swatches, Ctrl+Alt+K, saved with the session) |
 | LUFS, peak meters | LUFS in analysis and immersive meter; VU / K-System not built |
 
@@ -66,7 +66,8 @@ the window on a real display, real audio hardware, a real MIDI keyboard, commerc
 | Stem Separator | built-in DSP splitter (rough, about -40 dB reconstruction error); an optional Demucs hook exists but is untested; no trained model of our own |
 | Extensions API | not built |
 | Speech-to-Text | not built |
-| Project Browser, Workspace, Video | not built |
+| Project Browser | done (Ctrl+Alt+B: lists the .wezt sessions in a folder and three levels below, newest first, double-click to open) |
+| Workspace, Video | not built |
 | AAF / OMF | not built |
 
 ## Where we went further than the document
@@ -116,6 +117,6 @@ the window on a real display, real audio hardware, a real MIDI keyboard, commerc
 - **Automation lanes on the main timeline: volume, pan and mute.** The "auto" button on a track header cycles off, volume, pan, mute, and draws that lane over the clips (click to add a point, drag to move, right-click to delete; snaps to the grid; undoable; only while the song is stopped, because the audio thread reads the lane while playing). Compiled and unit-tested (`testStripLaneEdit`) but not clicked on a real screen.
 - **Real-world checks still missing:** the window on a real display, real audio hardware, a real MIDI keyboard, commercial (third-party) plug-ins, a real Claude Desktop session, and a real 32-bit helper.
 - **Packaging:** unsigned archives are built by `release.yml`; there are no installers, and no code signing or macOS notarization (those need certificates).
-- **From the reference document:** MPE, Routing Folders, Freeze,
-  Extensions API, Speech-to-Text, Project Browser, Workspace, Video, AAF/OMF,
+- **From the reference document:** MPE, Routing Folders,
+  Extensions API, Speech-to-Text, Workspace, Video, AAF/OMF,
   AU and VST2 loading, AAX/RTAS/TDM (not hostable).

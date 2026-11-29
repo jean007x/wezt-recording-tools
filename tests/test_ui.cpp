@@ -1,7 +1,9 @@
 // UI logic without a window: commands, keyboard dispatch through Dear ImGui's input queue, clip editing,
 // track add / remove / duplicate, and drawing every window for a few frames (checks nothing crashes
 // or trips ImGui's asserts).
+#include <chrono>
 #include <cmath>
+#include <fstream>
 #include <filesystem>
 #include <cstdio>
 #include <memory>
@@ -846,6 +848,54 @@ int main() {
     app.selectClip(app.selectedTrack(), id);
     frames(app, 3);
     CHECK(app.session().track(app.selectedTrack())->source->playlist().size() == 1);
+  }
+  {  // the Project Browser lists the sessions in a folder and the folders below it, newest first
+    const auto root = std::filesystem::temp_directory_path() / "wezt_ui_browser";
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root / "a" / "b" / "c" / "d");
+    auto touch = [](const std::filesystem::path& p) { std::ofstream(p) << "x"; };
+    touch(root / "one.wezt"); touch(root / "a" / "two.wezt"); touch(root / "a" / "b" / "three.wezt");
+    touch(root / "a" / "b" / "c" / "four.wezt");              // three levels below the folder: found
+    touch(root / "a" / "b" / "c" / "d" / "five.wezt");        // four levels below: not scanned
+    touch(root / "notes.txt");
+    std::filesystem::last_write_time(root / "one.wezt", std::filesystem::file_time_type::clock::now() + std::chrono::hours(1));
+    const auto rows = App::scanProjects(root.string());
+    CHECK(rows.size() == 4 && rows.front().name == "one");     // newest first
+    bool five = false; for (const auto& r : rows) if (r.name == "five") five = true;
+    CHECK(!five);
+    CHECK(App::scanProjects("/nonexistent/wezt").empty() && App::scanProjects("").empty());
+    App app;
+    frames(app);
+    app.setBrowserFolder(root.string());
+    CHECK(app.browserRows().size() == 4);
+    app.execute(Command::ProjectBrowser);
+    frames(app, 3);
+    std::filesystem::remove_all(root);
+  }
+  {  // Freeze renders the track to a new one and mutes the original; Unfreeze brings it back
+    App app;
+    frames(app);
+    auto& s = app.session();
+    const auto dir = std::filesystem::temp_directory_path() / "wezt_ui_freeze";
+    std::filesystem::remove_all(dir);
+    s.setRecordFolder((dir / "Audio Files").string());
+    const auto t1 = app.selectedTrack();
+    auto buf = std::make_shared<AudioBuffer>(1, 4000);
+    for (std::size_t i = 0; i < 4000; ++i) buf->channel(0)[i] = 0.3f;
+    session::Clip c; c.audio = buf; c.start = 0; c.length = 4000; c.name = "f";
+    s.addClip(t1, c);
+    const std::size_t tracks = s.trackCount();
+    CHECK(!app.isFrozen(t1));
+    app.execute(Command::FreezeTrack);
+    CHECK(app.isFrozen(t1) && s.trackCount() == tracks + 1 && s.track(t1)->strip->muted());
+    CHECK(!app.freezeTrack(t1));                              // already frozen
+    const auto fr = app.selectedTrack();
+    CHECK(fr != t1 && s.track(fr)->name.find("(frozen)") != std::string::npos);
+    app.selectTrack(t1);
+    app.execute(Command::FreezeTrack);                        // toggles back
+    CHECK(!app.isFrozen(t1) && s.trackCount() == tracks && !s.track(t1)->strip->muted());
+    CHECK(!app.unfreezeTrack(t1));
+    std::filesystem::remove_all(dir);
   }
   {  // consolidate and bounce/commit through the commands
     App app;
