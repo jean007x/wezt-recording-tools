@@ -192,7 +192,7 @@ Keymap Keymap::protoolsDefaults() {
   b(Key::R, kCtrl, C::CaptureClip);
   b(Key::K, kCtrl | kAlt, C::ColorClip);
   b(Key::F, kCtrl | kAlt | kShift, C::FreezeTrack);
-  b(Key::B, kCtrl | kAlt, C::ProjectBrowser);
+  b(Key::O, kCtrl | kAlt | kShift, C::ProjectBrowser);
   b(Key::B, kCtrl, C::Clear);
   b(Key::A, kCtrl, C::SelectAll);
   b(Key::D, kCtrl, C::Duplicate);

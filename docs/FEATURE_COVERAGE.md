@@ -66,7 +66,7 @@ the window on a real display, real audio hardware, a real MIDI keyboard, commerc
 | Stem Separator | built-in DSP splitter (rough, about -40 dB reconstruction error); an optional Demucs hook exists but is untested; no trained model of our own |
 | Extensions API | not built |
 | Speech-to-Text | not built |
-| Project Browser | done (Ctrl+Alt+B: lists the .wezt sessions in a folder and three levels below, newest first, double-click to open) |
+| Project Browser | done (Ctrl+Alt+Shift+O: lists the .wezt sessions in a folder and three levels below, newest first, double-click to open) |
 | Workspace, Video | not built |
 | AAF / OMF | not built |
 
