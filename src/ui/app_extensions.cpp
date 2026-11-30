@@ -32,6 +32,7 @@ void App::registerBuiltInExtensions() {
   registerExtension({"headfit", "Wezt HeadFit", "Headphone monitoring fitted to your head: width, far-ear shadow, ear-notch height cue, headphone tilt.", [](App& a) { a.drawHeadFit(); }});
   registerExtension({"partners", "Partner Libraries", "Splice, Soundly, Pro Sound Effects and your own folders; online search of Freesound and Openverse.", [](App& a) { a.drawPartners(); }});
   registerExtension({"folders", "Routing Folders", "Fold tracks into a folder with its own fader and mute; the tracks are routed through it.", [](App& a) { a.drawRoutingFolders(); }});
+  registerExtension({"workspace", "Workspace", "Find audio files in your sound folders, partner folders and this project: length, rate, channels, search, preview, place.", [](App& a) { a.drawWorkspace(); }});
   registerExtension({"library", "Sound Library", "Audio files from folders you choose: search, audition, put on a track.", [](App& a) { a.drawSoundLibrary(); }});
 }
 
@@ -620,6 +621,139 @@ void App::drawRoutingFolders() {
     ImGui::PopID();
   }
   if (session_->folderIds().empty()) ImGui::TextDisabled("No folders yet.");
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// Workspace
+void App::workspaceScan() {
+  std::vector<std::string> dirs = libraryDirs_;
+  for (const auto& kv : connectors_.folders) dirs.push_back(kv.second);
+  if (!session_->recordFolder().empty()) dirs.push_back(session_->recordFolder());
+  workspace_ = library::scanWorkspace(dirs);
+}
+
+std::vector<library::WsEntry> App::workspaceList(const std::string& query, library::WsSort by, bool asc) const {
+  auto v = library::filterWorkspace(workspace_, query);
+  library::sortWorkspace(v, by, asc);
+  return v;
+}
+
+int App::workspaceUsage(const std::string& path) const {
+  std::error_code ec;
+  const fs::path want = fs::weakly_canonical(path, ec);
+  int n = 0;
+  for (auto id : session_->trackIds()) {
+    const session::Track* t = const_cast<session::Session&>(*session_).track(id);
+    if (!t) continue;
+    for (const auto& c : t->source->playlist()) {
+      if (c.file.empty()) continue;
+      std::error_code e2;
+      if (fs::weakly_canonical(c.file, e2) == want) ++n;
+    }
+  }
+  return n;
+}
+
+bool App::workspacePreview(const std::string& path, bool on) {
+  stemStopPreview();
+  if (!on) return true;
+  std::string ext = fs::path(path).extension().string();
+  std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  std::string err;
+  const bool was = deviceRunning_;
+  if (was) device_->stop();
+  const TrackId id = session_->addTrack("Preview", false, {0, 1});
+  int clip = -1;
+  if (id >= 0) {
+    if (ext == ".mp3") {
+      io::StereoClip sc;
+      if (io::loadStereoClip(path, sc, &err, 120.0)) {
+        sc = io::resampled(sc, static_cast<unsigned>(session_->sampleRate()));
+        AudioBuffer b(2, sc.frames());
+        std::copy(sc.l.begin(), sc.l.end(), b.channel(0)); std::copy(sc.r.begin(), sc.r.end(), b.channel(1));
+        clip = session_->addBufferClip(id, fs::path(path).stem().string(), b, 0, &err);
+      }
+    } else clip = session_->addClipFromFile(id, path, 0, &err);
+  }
+  if (was) { std::string e; device_->start(&e); }
+  if (id < 0 || clip < 0) { if (id >= 0) session_->removeTrack(id); setStatus("Preview: " + (err.empty() ? std::string("cannot read the file") : err)); return false; }
+  session_->setSolo(id, true);
+  stemPreviewTrack_ = id; stemPreviewIdx_ = 97;
+  engine_->transport().locate(0);
+  engine_->transport().play();
+  return true;
+}
+
+bool App::workspaceInsert(const std::string& path, bool onNewTrack) {
+  stemStopPreview();
+  if (onNewTrack) {
+    const bool was = deviceRunning_;
+    if (was) device_->stop();
+    const TrackId id = session_->addTrack(fs::path(path).stem().string(), false, {0, 1});
+    if (was) { std::string e; device_->start(&e); }
+    if (id < 0) return false;
+    selTrack_ = id;
+  }
+  return libraryInsert(path);
+}
+
+void App::drawWorkspace() {
+  if (ImGui::IsWindowAppearing() || (workspace_.empty() && ImGui::IsWindowFocused() && ImGui::IsKeyPressed(ImGuiKey_F5))) workspaceScan();
+  char q[128];
+  std::snprintf(q, sizeof q, "%s", wsQuery_.c_str());
+  ImGui::SetNextItemWidth(-150);
+  if (ImGui::InputTextWithHint("##wsq", "search: kick  len>2  rate=48000  stereo  mono  ch=2", q, sizeof q)) wsQuery_ = q;
+  ImGui::SameLine();
+  if (ImGui::Button("Rescan")) workspaceScan();
+  ImGui::SameLine();
+  if (ImGui::Button("Add folder...")) { libraryAddFolder(wsQuery_); }
+  ImGui::SetItemTooltip("Adds the folder named in the search box (a path) to the places searched");
+  const auto rows = workspaceList(wsQuery_, static_cast<library::WsSort>(wsSort_), wsAsc_);
+  ImGui::TextDisabled("%zu of %zu files in %zu places (your sound folders, partner folders, this project)", rows.size(), workspace_.size(), libraryDirs_.size() + connectors_.folders.size() + 1);
+  const float footer = ImGui::GetFrameHeightWithSpacing() * 1.2f;
+  if (ImGui::BeginTable("##ws", 6, ImGuiTableFlags_Sortable | ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp, ImVec2(0, -footer))) {
+    ImGui::TableSetupScrollFreeze(0, 1);
+    ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_DefaultSort | ImGuiTableColumnFlags_WidthStretch, 3.f);
+    ImGui::TableSetupColumn("Length", 0, 1.f);
+    ImGui::TableSetupColumn("Rate", 0, 1.f);
+    ImGui::TableSetupColumn("Ch", 0, 0.5f);
+    ImGui::TableSetupColumn("Size", 0, 1.f);
+    ImGui::TableSetupColumn("Used", ImGuiTableColumnFlags_NoSort, 0.6f);
+    ImGui::TableHeadersRow();
+    if (ImGuiTableSortSpecs* sp = ImGui::TableGetSortSpecs()) if (sp->SpecsDirty && sp->SpecsCount > 0) {
+      static const int map[] = {0, 1, 3, 4, 2, 0};   // column -> WsSort (Name, Length, Rate->3, Ch->4, Size->2)
+      wsSort_ = map[std::clamp(static_cast<int>(sp->Specs[0].ColumnIndex), 0, 5)];
+      wsAsc_ = sp->Specs[0].SortDirection == ImGuiSortDirection_Ascending;
+      sp->SpecsDirty = false;
+    }
+    ImGuiListClipper clip;
+    clip.Begin(static_cast<int>(rows.size()));
+    while (clip.Step()) for (int i = clip.DisplayStart; i < clip.DisplayEnd; ++i) {
+      const auto& r = rows[static_cast<std::size_t>(i)];
+      ImGui::TableNextRow();
+      ImGui::TableNextColumn();
+      const bool sel = wsSelected_ == r.path;
+      if (ImGui::Selectable((r.name + r.ext + "##" + r.path).c_str(), sel, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick)) {
+        wsSelected_ = r.path;
+        if (ImGui::IsMouseDoubleClicked(0)) workspaceInsert(r.path, false);
+      }
+      ImGui::SetItemTooltip("%s", r.path.c_str());
+      ImGui::TableNextColumn(); ImGui::TextUnformatted(r.known ? library::formatDuration(r.seconds).c_str() : "-");
+      ImGui::TableNextColumn(); if (r.known) ImGui::Text("%.1f kHz%s", r.rate / 1000.0, r.bits ? (" " + std::to_string(r.bits) + (r.floating ? "f" : "")).c_str() : ""); else ImGui::TextUnformatted("-");
+      ImGui::TableNextColumn(); if (r.known) ImGui::Text("%d", r.channels); else ImGui::TextUnformatted("-");
+      ImGui::TableNextColumn(); ImGui::Text("%.1f MB", static_cast<double>(r.bytes) / 1048576.0);
+      ImGui::TableNextColumn(); { const int n = workspaceUsage(r.path); if (n) ImGui::Text("%d", n); else ImGui::TextDisabled("-"); }
+    }
+    ImGui::EndTable();
+  }
+  ImGui::BeginDisabled(wsSelected_.empty());
+  if (ImGui::Button(workspacePreviewing() ? "Stop" : "Preview")) workspacePreview(wsSelected_, !workspacePreviewing());
+  ImGui::SameLine();
+  if (ImGui::Button("Put on selected track")) workspaceInsert(wsSelected_, false);
+  ImGui::SameLine();
+  if (ImGui::Button("Put on new track")) workspaceInsert(wsSelected_, true);
+  ImGui::EndDisabled();
 }
 
 }  // namespace wezt::ui

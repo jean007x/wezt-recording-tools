@@ -734,6 +734,87 @@ int main() {
     // the toolbar draws with each variant and mode
     for (auto m : {TrimMode::Standard, TrimMode::Time, TrimMode::Loop}) { app.setTrimMode(m); for (auto e : {dsp::ElasticMode::Polyphonic, dsp::ElasticMode::Rhythmic}) { app.setTrimElasticMode(e); frames(app, 2); } }
   }
+  {  // Workspace: scan folders, filter and sort by header, preview, place on a track, usage count
+    App app;
+    frames(app);
+    auto& s = app.session();
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "wezt_ws_ui";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir / "kicks");
+    auto wav = [&](const std::filesystem::path& p, double seconds, unsigned ch) {
+      AudioBuffer b(ch, static_cast<std::size_t>(seconds * 48000));
+      for (unsigned c = 0; c < ch; ++c) for (std::size_t i = 0; i < b.frames; ++i) b.channel(c)[i] = 0.2f * std::sin(0.03f * static_cast<float>(i));
+      CHECK(io::writeWavFloat(p.string(), b, 48000));
+    };
+    wav(dir / "kicks" / "Kick A.wav", 0.4, 1);
+    wav(dir / "kicks" / "Kick B.wav", 1.5, 2);
+    wav(dir / "Pad.wav", 6.0, 2);
+    app.libraryAddFolder(dir.string());
+    app.workspaceScan();
+    CHECK(app.workspaceAll().size() >= 3);
+    auto names = [&](const std::string& q, library::WsSort by, bool asc) { std::string r; for (const auto& e : app.workspaceList(q, by, asc)) r += e.name + ","; return r; };
+    CHECK(names("kick", library::WsSort::Name, true) == "Kick A,Kick B,");
+    CHECK(names("kick", library::WsSort::Length, false) == "Kick B,Kick A,");
+    {   // the project's own audio folder is searched too, so other files may appear: check ours are in or out
+      const std::string longer = names("len>1", library::WsSort::Length, true), mono = names("mono", library::WsSort::Name, true);
+      CHECK(longer.find("Kick B,") != std::string::npos && longer.find("Pad,") != std::string::npos && longer.find("Kick A,") == std::string::npos);
+      CHECK(longer.find("Kick B,") < longer.find("Pad,"));          // shortest first
+      CHECK(mono.find("Kick A,") != std::string::npos && mono.find("Kick B,") == std::string::npos && mono.find("Pad,") == std::string::npos);
+    }
+    CHECK(names("rate=44100", library::WsSort::Name, true).empty());
+    app.openExtension("workspace");
+    frames(app, 4);
+    const std::string kickB = (dir / "kicks" / "Kick B.wav").string();
+    CHECK(app.workspaceUsage(kickB) == 0);
+    app.execute(Command::AddTrack);
+    const auto before = s.trackCount();
+    CHECK(app.workspacePreview(kickB, true) && app.workspacePreviewing() == 1 && s.trackCount() == before + 1 && app.engine().transport().playing());
+    CHECK(app.workspacePreview(kickB, false) && app.workspacePreviewing() == 0 && s.trackCount() == before && !app.engine().transport().playing());
+    CHECK(!app.workspacePreview((dir / "missing.wav").string(), true) && s.trackCount() == before && app.workspacePreviewing() == 0);
+    CHECK(app.workspaceInsert(kickB, false) && s.trackCount() == before);                     // on the selected track
+    CHECK(app.workspaceUsage(kickB) == 1 && app.workspaceUsage((dir / "Pad.wav").string()) == 0);
+    CHECK(app.workspaceInsert((dir / "Pad.wav").string(), true) && s.trackCount() == before + 1);   // on a new track
+    frames(app, 3);
+    app.workspaceScan();
+    frames(app, 2);
+    app.openExtension("workspace", false);
+    std::filesystem::remove_all(dir);
+  }
+  {  // live stretch: while the end edge is dragged in Time mode the timeline shows the stretch; the clip itself changes on release
+    App app;
+    frames(app);
+    auto& s = app.session();
+    app.execute(Command::AddTrack);
+    const auto t = app.selectedTrack();
+    auto buf = std::make_shared<AudioBuffer>(2, 96000);
+    for (std::size_t i = 0; i < 96000; ++i) buf->channel(0)[i] = buf->channel(1)[i] = 0.3f * std::sin(0.05f * static_cast<float>(i));
+    session::Clip k; k.audio = buf; k.start = 0; k.length = 24000; k.name = "live";
+    const int id = s.addClip(t, k);
+    app.selectTrack(t);
+    app.setTrimMode(TrimMode::Time);
+    app.execute(Command::ToolTrimmer);
+    frames(app, 3);
+    CHECK(app.liveTrimRatio() == 0.0);
+    const auto g = app.timelineGeometry();
+    std::size_t rowOf = 0; { const auto ids = s.trackIds(); for (std::size_t i = 0; i < ids.size(); ++i) if (ids[i] == t) rowOf = i; }
+    const float y = g.lanesTop + g.laneH * (static_cast<float>(rowOf) + 0.5f);
+    auto xOf = [&](double f) { return g.x0 + static_cast<float>((f - g.scroll) / g.framesPerPixel); };
+    ImGuiIO& io = ImGui::GetIO();
+    io.AddMousePosEvent(xOf(24000) - 3.f, y); frames(app, 2);
+    io.AddMouseButtonEvent(0, true); frames(app, 2);
+    io.AddMousePosEvent(xOf(36000), y); frames(app, 3);                                   // 1.5x
+    CHECK(std::fabs(app.liveTrimRatio() - 1.5) < 0.1);
+    { const auto pl = s.track(t)->source->playlist(); CHECK(pl.size() == 1 && pl[0].length == 24000 && pl[0].audio == buf); }   // nothing has changed yet
+    io.AddMousePosEvent(xOf(6000), y); frames(app, 3);                                    // 0.25x
+    CHECK(std::fabs(app.liveTrimRatio() - 0.25) < 0.05);
+    io.AddMousePosEvent(xOf(1000000), y); frames(app, 3);                                 // far out: clamped to 4x
+    CHECK(std::fabs(app.liveTrimRatio() - 4.0) < 1e-6);
+    io.AddMousePosEvent(xOf(48000), y); frames(app, 2);
+    io.AddMouseButtonEvent(0, false); frames(app, 3);
+    CHECK(app.liveTrimRatio() == 0.0);
+    { const auto pl = s.track(t)->source->playlist(); CHECK(pl.size() == 1 && std::llabs(pl[0].length - 48000) < 1500 && pl[0].audio != buf); }
+    (void)id;
+  }
   {  // dragging with the mouse in Time mode: the clip changes only when the button is let go
     App app;
     frames(app);

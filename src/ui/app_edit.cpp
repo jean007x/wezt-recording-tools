@@ -673,7 +673,18 @@ void App::drawEdit() {
     dl->PushClipRect(a, b, true);
     const auto playlist = t->source->playlist();
     for (const Clip& c : playlist) {
-      const float x0 = frameToX(c.start), x1 = frameToX(c.start + c.length);
+      // Time trim in progress: the clip is shown already stretched (the waveform is scaled to the new length) while the edge is dragged
+      std::int64_t liveStart = c.start, liveLen = c.length;
+      double srcPerPx = static_cast<double>(fpp);
+      const bool dragged = trimVariantDrag_ && trimPreview_ >= 0 && id == selTrack_ && c.id == selClip_ && c.length > 0;
+      if (dragged && trimMode_ == TrimMode::Time) {
+        const std::int64_t want = dragKind_ == 2 ? c.start + c.length - trimPreview_ : trimPreview_ - c.start;
+        const double ratio = std::clamp(static_cast<double>(want) / static_cast<double>(c.length), 0.25, 4.0);
+        liveLen = static_cast<std::int64_t>(std::llround(static_cast<double>(c.length) * ratio));
+        if (dragKind_ == 2) liveStart = c.start + c.length - liveLen;
+        srcPerPx = static_cast<double>(fpp) / ratio;
+      }
+      const float x0 = frameToX(liveStart), x1 = frameToX(liveStart + liveLen);
       if (x1 < a.x || x0 > b.x) continue;
       const bool csel = id == selTrack_ && c.id == selClip_;
       const ImU32 ctc = st::clipColor(c.color, tc);
@@ -692,14 +703,29 @@ void App::drawEdit() {
           const auto& L = ln == 0 ? pc.lo : pc.lo2; const auto& H = ln == 0 ? pc.hi : pc.hi2;
           const float mid = top + areaH / static_cast<float>(lanes) * (static_cast<float>(ln) + 0.5f), amp = areaH / static_cast<float>(lanes) * 0.5f * waveScale_;
           for (float x = xs; x < xe; x += 1.f) {
-            const std::int64_t f0 = c.offset + static_cast<std::int64_t>((static_cast<double>(x - x0)) * fpp);
-            const std::int64_t f1 = c.offset + static_cast<std::int64_t>((static_cast<double>(x + 1.f - x0)) * fpp);
+            const std::int64_t f0 = c.offset + static_cast<std::int64_t>((static_cast<double>(x - x0)) * srcPerPx);
+            const std::int64_t f1 = c.offset + static_cast<std::int64_t>((static_cast<double>(x + 1.f - x0)) * srcPerPx);
             const std::size_t b0 = static_cast<std::size_t>(std::max<std::int64_t>(0, f0) / static_cast<std::int64_t>(PeakCache::kBucket));
             const std::size_t b1 = std::min(L.size(), static_cast<std::size_t>(std::max<std::int64_t>(f1, 0) / static_cast<std::int64_t>(PeakCache::kBucket)) + 1);
             float lo = 0.f, hi = 0.f;
             for (std::size_t k = b0; k < b1 && k < L.size(); ++k) { lo = std::min(lo, L[k]); hi = std::max(hi, H[k]); }
             dl->AddLine(ImVec2(x, mid - hi * amp), ImVec2(x, mid - lo * amp + 1.f), ink);
           }
+        }
+      }
+      if (dragged && trimMode_ == TrimMode::Loop) {   // Loop trim in progress: the repeats the release will make
+        const bool startEdge = dragKind_ == 2;
+        const std::int64_t gain = startEdge ? c.start - trimPreview_ : trimPreview_ - (c.start + c.length);
+        if (gain > 0) {
+          const std::int64_t from = startEdge ? trimPreview_ : c.start + c.length, to = startEdge ? c.start : trimPreview_;
+          dl->AddRectFilled(ImVec2(frameToX(from), c0.y), ImVec2(frameToX(to), c1.y), st::shade(ctc, 0.9f, 90));
+          for (std::int64_t k = 1; k <= 512; ++k) {
+            const std::int64_t at = startEdge ? c.start - k * c.length : c.start + c.length + (k - 1) * c.length;
+            if (startEdge ? at < from - c.length : at > to) break;
+            const float lx = frameToX(startEdge ? std::max(at, from) : at);
+            dl->AddLine(ImVec2(lx, c0.y), ImVec2(lx, c1.y), col(1.f, 1.f, 1.f, 0.55f), 1.f);
+          }
+          dl->AddRect(ImVec2(frameToX(from), c0.y), ImVec2(frameToX(to), c1.y), col(1.f, 0.85f, 0.2f, 0.9f), 0.f, 0, 1.5f);
         }
       }
       if (c.fadeIn > 0) dl->AddTriangleFilled(ImVec2(x0, c1.y), ImVec2(x0 + static_cast<float>(c.fadeIn) / fpp, c0.y), ImVec2(x0, c0.y), col(0.f, 0.f, 0.f, 0.35f));
@@ -938,7 +964,7 @@ void App::drawEdit() {
     if (!ImGui::IsMouseDown(0)) {
       if (dragKind_ == 5) engine_->transport().stop();
       if (trimVariantDrag_ && trimPreview_ >= 0) trimClipEdge(selTrack_, selClip_, dragKind_ == 2, trimPreview_);   // Time and Loop trim apply when the mouse is let go
-      trimVariantDrag_ = false; trimPreview_ = -1;
+      trimVariantDrag_ = false; trimPreview_ = -1; trimLiveRatio_ = 0.0;
       dragging_ = false; dragKind_ = 0;
     }
     else if (dragKind_ == 5) engine_->transport().locate(xToFrame(mouse.x));
@@ -965,10 +991,16 @@ void App::drawEdit() {
       selStart_ = std::min(dragOrigin_, f); selEnd_ = std::max(dragOrigin_, f);
     } else if (trimVariantDrag_ && (dragKind_ == 2 || dragKind_ == 3)) {
       trimPreview_ = std::max<std::int64_t>(0, snap(xToFrame(mouse.x)));   // the clip changes on release; a ghost outline shows where the edge will land
+      trimLiveRatio_ = 1.0;
+      if (trimMode_ == TrimMode::Time) if (session::Track* tt = session_->track(selTrack_)) for (const Clip& k : tt->source->playlist()) if (k.id == selClip_ && k.length > 0) {
+        const std::int64_t want = dragKind_ == 2 ? k.start + k.length - trimPreview_ : trimPreview_ - k.start;
+        trimLiveRatio_ = std::clamp(static_cast<double>(want) / static_cast<double>(k.length), 0.25, 4.0);
+      }
       const float gx = frameToX(trimPreview_);
       const float gy = lanesTop + static_cast<float>(slotOf(0)) * laneH;
       (void)gy;
       dl->AddLine(ImVec2(gx, lanesTop), ImVec2(gx, areaBottom), st::rgba(1.f, 0.85f, 0.2f, 0.9f), 2.f);
+      if (trimMode_ == TrimMode::Time && trimLiveRatio_ > 0.0) { char r[24]; std::snprintf(r, sizeof r, "%.0f%%", trimLiveRatio_ * 100.0); dl->AddText(ImVec2(gx + 6.f, lanesTop + 2.f), st::rgba(1.f, 0.9f, 0.4f, 1.f), r); }
     } else if (dragKind_ >= 1 && dragKind_ <= 3) {
       session::Track* t = session_->track(selTrack_);
       if (t) {

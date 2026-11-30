@@ -31,6 +31,7 @@ add_library(wezt_core
   src/io/wav.cpp
   src/io/http_fetch.cpp
   src/library/connectors.cpp
+  src/library/workspace.cpp
   src/io/audio_file.cpp
   src/util/prefs.cpp
   src/ui/logo.cpp
@@ -298,6 +299,10 @@ if(NOT WIN32)   # the test uses POSIX calls (a stand-in curl script, chmod)
   target_link_libraries(wezt_connectors_test PRIVATE wezt_core)
   add_test(NAME wezt_connectors_test COMMAND wezt_connectors_test)
 endif()
+
+add_executable(wezt_workspace_test tests/test_workspace.cpp)
+target_link_libraries(wezt_workspace_test PRIVATE wezt_core)
+add_test(NAME wezt_workspace_test COMMAND wezt_workspace_test)
 
 add_executable(wezt_immersive_test tests/test_immersive.cpp)
 target_link_libraries(wezt_immersive_test PRIVATE wezt_core)

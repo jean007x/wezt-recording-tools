@@ -23,7 +23,7 @@ the window on a real display, real audio hardware, a real MIDI keyboard, commerc
 | Feature | State |
 |---|---|
 | Edit modes Shuffle / Slip / Grid; Spot | Shuffle (`shuffleClose`), Slip, Grid (`snapToGrid`) done; Spot dialog done (click a clip in Spot mode, or Shift+F3: type an exact start time) |
-| Tools: Trim, Selector, Grabber, Smart, Zoomer | in the UI, with Scrubber and Pencil (gain line). The Trimmer has three variants, chosen from the box beside the tools: **Standard**; **Time**, which stretches or squeezes the clip's audio (same pitch, with the Polyphonic/Rhythmic/Monophonic/Varispeed engine you pick) to fill exactly the new edge, a quarter to four times its length, into a new file; **Loop**, which repeats the clip's content when an edge is dragged outward (end or start edge; fades move to the outer pieces, the gain line follows) and trims when dragged inward. Time and Loop apply when the mouse is released, with a line showing where the edge will land. Not the same as Pro Tools: Loop trim makes ordinary clips (shared audio) rather than one looping clip with a loop boundary, there is no live stretch preview while dragging. Trims are undoable (Ctrl+Z) |
+| Tools: Trim, Selector, Grabber, Smart, Zoomer | in the UI, with Scrubber and Pencil (gain line). The Trimmer has three variants, chosen from the box beside the tools: **Standard**; **Time**, which stretches or squeezes the clip's audio (same pitch, with the Polyphonic/Rhythmic/Monophonic/Varispeed engine you pick) to fill exactly the new edge, a quarter to four times its length, into a new file; **Loop**, which repeats the clip's content when an edge is dragged outward (end or start edge; fades move to the outer pieces, the gain line follows) and trims when dragged inward. Time and Loop apply when the mouse is released, with a line showing where the edge will land. Not the same as Pro Tools: Loop trim makes ordinary clips (shared audio) rather than one looping clip with a loop boundary, the live preview while dragging is visual (the waveform is scaled and the percentage shown; the audio is stretched on release). Trims are undoable (Ctrl+Z) |
 | Counter, sub counter, selection start/end/length, rulers, overview, track/group lists, markers ruler, track headers | in the UI |
 | Zoom presets 1-5, nudge and grid value boxes | in the UI |
 | Tab to Transients | engine only (`tabToNextTransient`, `tabToPreviousTransient`) |
@@ -71,7 +71,8 @@ the window on a real display, real audio hardware, a real MIDI keyboard, commerc
 | Track counts | tested: 2048 audio tracks, 1024 instrument tracks (each with its own synth, built and rendered in about 2 s), 512 aux buses with a send each, 1024 MIDI parts saved and loaded. This found and fixed a memory problem: every synth used to build its own 11 MB drum kit, which would have needed about 11 GB for 1024 instruments; the kit is now shared |
 | Speech-to-Text | not built: it needs a trained speech model and there is no local one in this project |
 | Project Browser | done (Ctrl+Alt+Shift+O: lists the .wezt sessions in a folder and three levels below, newest first, double-click to open) |
-| Workspace, Video | not built |
+| Workspace | built as Extensions > Workspace: one sortable table of every audio file in your sound folders, the partner folders and this project's audio folder, with length, sample rate, bit depth and channels read from WAV and AIFF headers (MP3 shows name and size only), a search that understands `kick len>2 rate=48000 stereo mono ch=2`, Preview on a throwaway track, Put on the selected track or a new one (double-click too), and how many clips of this project use each file. Not built: browsing whole drives or network volumes as a tree, tags and metadata search inside files, FLAC/Ogg headers, dragging files onto the timeline |
+| Video | not built |
 | AAF / OMF | not built |
 
 ## Where we went further than the document
@@ -122,5 +123,5 @@ the window on a real display, real audio hardware, a real MIDI keyboard, commerc
 - **Real-world checks still missing:** the window on a real display, real audio hardware, a real MIDI keyboard, commercial (third-party) plug-ins, a real Claude Desktop session, and a real 32-bit helper.
 - **Packaging:** unsigned archives are built by `release.yml`; there are no installers, and no code signing or macOS notarization (those need certificates).
 - **From the reference document:** Routing Folders,
-  Speech-to-Text, Workspace, Video, AAF/OMF,
+  Speech-to-Text, Video, AAF/OMF,
   AU and VST2 loading, AAX/RTAS/TDM (not hostable).

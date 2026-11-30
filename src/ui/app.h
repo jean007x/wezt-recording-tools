@@ -39,6 +39,7 @@
 #include "dsp/elastic.h"
 #include "immersive/headfit.h"
 #include "library/connectors.h"
+#include "library/workspace.h"
 #include "util/prefs.h"
 
 namespace wezt::ui {
@@ -200,6 +201,15 @@ class App {
   const std::vector<std::string>& libraryFiles() const { return libraryFiles_; }
   bool libraryInsert(const std::string& path);   // on the selected track at the playhead
   void libraryScan();
+  // ---- Workspace: every audio file in your sound folders, the partner folders and this project's audio folder, with its length, sample rate and
+  // channels, searchable ("kick len>1 stereo", "rate=48000"), sortable, previewable, and placeable on the selected track or on a new one.
+  void workspaceScan();                                              // (re)reads the folders; the Workspace window does this when it is opened
+  const std::vector<library::WsEntry>& workspaceAll() const { return workspace_; }
+  std::vector<library::WsEntry> workspaceList(const std::string& query, library::WsSort by, bool ascending) const;
+  bool workspacePreview(const std::string& path, bool on);           // plays the file from the start on a throwaway soloed track; false stops
+  int workspacePreviewing() const { return stemPreviewIdx_ == 97 ? 1 : 0; }
+  bool workspaceInsert(const std::string& path, bool onNewTrack);    // at the playhead on the selected track, or on a new track named after the file
+  int workspaceUsage(const std::string& path) const;                 // how many clips of this project play that file
   // Project Browser: the sessions (.wezt files) found in a folder and the folders below it (three levels), newest first.
   struct ProjectEntry { std::string path, name; std::uintmax_t bytes = 0; std::int64_t modified = 0; };
   static std::vector<ProjectEntry> scanProjects(const std::string& dir);
@@ -218,6 +228,8 @@ class App {
   // Moves one edge of a clip to `newPos` (timeline frames) in the current trim mode. Standard trims; Time stretches the clip's audio so it fills
   // exactly the new length (a quarter to four times the old one); Loop repeats the content when the edge goes outward and trims when it goes inward.
   // Returns false (with a status message) when nothing could be done. Undoable (a stretched clip keeps its new file; undo points back at the old one).
+  // While a Time trim is being dragged: the stretch the timeline is showing (1 = unchanged); 0 when no Time or Loop trim is in progress.
+  double liveTrimRatio() const { return trimLiveRatio_; }
   bool trimClipEdge(session::TrackId track, int clipId, bool startEdge, std::int64_t newPos);
   // ---- Routing Folders (Extensions > Routing Folders, or the FOLDERS button): a folder is a bus; its members are routed to it, it has its own
   // fader and mute, and a closed folder folds its tracks out of the timeline.
@@ -415,6 +427,7 @@ class App {
   void attachHeadphoneStage();
   void drawStemSeparator();
   void drawSoundLibrary();
+  void drawWorkspace();
   void registerBuiltInExtensions();
   void stemStopPreview();
   void stemPoll();
@@ -428,6 +441,7 @@ class App {
   StemState stemState_ = StemState::Idle; std::string stemMessage_; music::StemSet stemSet_; std::int64_t stemStart_ = 0; std::string stemName_;
   struct StemResult { bool ok = false; std::string message; music::StemSet set; };
   std::future<StemResult> stemFuture_; int stemPreviewIdx_ = -1; session::TrackId stemPreviewTrack_ = -1; std::vector<session::TrackId> stemSoloAside_;
+  std::vector<library::WsEntry> workspace_; std::string wsQuery_; int wsSort_ = 0; bool wsAsc_ = true; std::string wsSelected_;
   std::vector<std::string> libraryDirs_, libraryFiles_; std::string libraryFilter_; std::string libraryPreviewTrackName_;
   void drawBrowserWindow();
   bool showBrowser_ = false; std::string browserDir_; std::vector<ProjectEntry> browserRows_;
@@ -482,7 +496,7 @@ class App {
   double deviceRetryAt_ = 0.0;
 
   Tool tool_ = Tool::Selector;
-  TrimMode trimMode_ = TrimMode::Standard; dsp::ElasticMode trimElastic_ = dsp::ElasticMode::Polyphonic; std::int64_t trimPreview_ = -1; bool trimVariantDrag_ = false;
+  TrimMode trimMode_ = TrimMode::Standard; dsp::ElasticMode trimElastic_ = dsp::ElasticMode::Polyphonic; std::int64_t trimPreview_ = -1; bool trimVariantDrag_ = false; double trimLiveRatio_ = 0.0;
   EditMode mode_ = EditMode::Slip;
   MainView view_ = MainView::Edit;
   session::TrackId selTrack_ = 0;
