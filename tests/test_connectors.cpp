@@ -118,7 +118,7 @@ static void testHttp() {
   {
     std::ofstream f("/tmp/wezt_fakebin/curl");
     f << "#!/bin/sh\nout=''; hdr=''; prev=''; last=''\nfor a in \"$@\"; do\n  if [ \"$prev\" = '--output' ]; then out=\"$a\"; fi\n  if [ \"$prev\" = '--header' ]; then hdr=\"${a#@}\"; fi\n  prev=\"$a\"; last=\"$a\"\ndone\n"
-         "echo \"$@\" > /tmp/wezt_fakebin/args.txt\n[ -n \"$hdr\" ] && cp \"$hdr\" /tmp/wezt_fakebin/headers.txt && stat -c %a \"$hdr\" > /tmp/wezt_fakebin/hdrmode.txt\n"
+         "echo \"$@\" > /tmp/wezt_fakebin/args.txt\n[ -n \"$hdr\" ] && cp \"$hdr\" /tmp/wezt_fakebin/headers.txt && ls -l \"$hdr\" | cut -c1-10 > /tmp/wezt_fakebin/hdrmode.txt\n"
          "case \"$last\" in *fail*) exit 22;; *slow*) exit 28;; esac\nprintf 'FAKE %s' \"$last\" > \"$out\"\nexit 0\n";
   }
   chmod("/tmp/wezt_fakebin/curl", 0755);
@@ -132,7 +132,7 @@ static void testHttp() {
   const std::string args = slurp("/tmp/wezt_fakebin/args.txt");
   CHECK(args.find("SECRET9") == std::string::npos);                              // the key is not on the command line
   CHECK(slurp("/tmp/wezt_fakebin/headers.txt").find("Authorization: Token SECRET9") != std::string::npos);
-  CHECK(slurp("/tmp/wezt_fakebin/hdrmode.txt").find("600") == 0);                // the header file is private
+  CHECK(slurp("/tmp/wezt_fakebin/hdrmode.txt").find("-rw-------") == 0);                // the header file is private
   CHECK(!fs::exists("/tmp/wezt_dl/x.mp3.hdr") && args.find("--proto =https") != std::string::npos && args.find("--max-time 20") != std::string::npos && args.find("--max-filesize") != std::string::npos);
   CHECK(httpGetToFile("https://example.org/s.mp3", "/tmp/wezt_dl/x.mp3", &err) && slurp("/tmp/wezt_dl/x.mp3") == "FAKE https://example.org/s.mp3");
   CHECK(!fs::exists("/tmp/wezt_dl/x.mp3.part") && !fs::exists("/tmp/wezt_dl/x.mp3.hdr"));
