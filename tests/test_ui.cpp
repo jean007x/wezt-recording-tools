@@ -645,6 +645,40 @@ int main() {
     CHECK(found == 3);
     std::filesystem::remove(path);
   }
+  {  // Offline effects with settings: Stereo Width at 0 % makes a left-only clip identical in both channels
+    App app;
+    frames(app);
+    auto& s = app.session();
+    app.execute(Command::AddTrack);
+    const auto t = app.selectedTrack();
+    const auto infos = app.offlineEffectParameters("Wezt Stereo Width");
+    CHECK(infos.size() == 1 && infos[0].name == "Width" && app.offlineEffectParameters("Nope").empty());
+    int ids[2];
+    for (int k = 0; k < 2; ++k) {
+      auto buf = std::make_shared<AudioBuffer>(2, 9600);
+      for (std::size_t i = 0; i < 9600; ++i) buf->channel(0)[i] = 0.5f * std::sin(0.05f * static_cast<float>(i));   // left only
+      session::Clip c; c.audio = buf; c.start = k * 20000; c.length = 9600; c.name = "w" + std::to_string(k);
+      ids[k] = s.addClip(t, c);
+    }
+    const std::vector<std::pair<unsigned, double>> mono = {{infos[0].id, 0.0}};
+    CHECK(app.applyOfflineEffect("Wezt Stereo Width", mono, false) == 0);          // nothing selected
+    app.selectClip(t, ids[0]);
+    CHECK(!app.previewOfflineEffect("Wezt Stereo Width", mono, true) == false);
+    CHECK(app.stemPreviewing() == 98 && app.engine().transport().playing());
+    CHECK(app.previewOfflineEffect("Wezt Stereo Width", mono, false) && !app.engine().transport().playing());
+    auto diff = [&](int id) {
+      for (const auto& k : s.track(t)->source->playlist()) if (k.id == id) { double d = 0; for (std::size_t i = 0; i < 9600; ++i) d += std::fabs(k.audio->channel(0)[k.offset + i] - k.audio->channel(1)[k.offset + i]); return d; }
+      return -1.0;
+    };
+    CHECK(diff(ids[0]) > 100 && diff(ids[1]) > 100);
+    CHECK(app.applyOfflineEffect("Wezt Stereo Width", mono, false) == 1);
+    CHECK(diff(ids[0]) < 1.0 && diff(ids[1]) > 100);                               // only the selected clip
+    CHECK(app.applyOfflineEffect("Wezt Stereo Width", mono, true) == 2);
+    CHECK(diff(ids[1]) < 1.0);                                                    // then every clip on the track
+    CHECK(app.applyOfflineEffect("Not an effect", mono, false) == 0);
+    app.showClipFx(true);
+    frames(app, 3);
+  }
   {  // Capture Clip: the selected range becomes its own clip, the rest stays
     App app;
     frames(app);

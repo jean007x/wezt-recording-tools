@@ -235,31 +235,129 @@ void App::drawClipFxWindow() {
     }
   }
   ImGui::Separator();
-  ImGui::TextDisabled("Wezt effects, at their default settings");
-  for (const auto& e : instruments::builtinPlugins()) {
-    if (e.second) continue;   // instruments make no sense here
-    if (!ImGui::Button((e.first + "##fx").c_str(), ImVec2(-1, 0))) continue;
-    const std::string name = e.first;
-    run("fx", (name + " applied").c_str(), [name](AudioBuffer& b, double rate, std::string* err) {
-      plugins::PluginDescriptor d; d.name = name; d.format = plugins::Format::Builtin; d.bitness = 64;
-      auto fx = instruments::makeBuiltin(d);
-      if (!fx) { if (err) *err = "cannot build " + name; return false; }
-      constexpr std::size_t kBlock = 256;
-      fx->prepare(rate, kBlock);
-      const std::size_t lat = fx->latencySamples();
-      const unsigned chans = static_cast<unsigned>(std::max<std::size_t>(2, b.channels));
-      AudioBuffer in(chans, kBlock), out(chans, kBlock), res(b.channels, b.frames);
-      for (std::size_t pos = 0; pos < b.frames + lat; pos += kBlock) {   // run past the end so the latency can be dropped
-        for (unsigned c = 0; c < chans; ++c) for (std::size_t i = 0; i < kBlock; ++i) { const std::size_t k = pos + i; in.channel(c)[i] = k < b.frames ? b.channel(std::min<std::size_t>(c, b.channels - 1))[k] : 0.f; }
-        fx->process(in, out);
-        for (std::size_t c = 0; c < b.channels; ++c) for (std::size_t i = 0; i < kBlock; ++i) { const std::size_t k = pos + i; if (k >= lat && k - lat < b.frames) res.channel(c)[k - lat] = out.channel(c)[i]; }
-      }
-      for (std::size_t c = 0; c < b.channels; ++c) std::copy(res.channel(c), res.channel(c) + b.frames, b.channel(c));
-      return true;
-    });
-  }
+  ImGui::TextDisabled("Wezt effects, with your settings (offline, like AudioSuite)");
+  drawOfflineEffectPanel(have);
   ImGui::EndDisabled();
   ImGui::End();
+}
+
+}  // namespace wezt::ui
+
+namespace wezt::ui {
+
+// Runs `b` through a built-in effect with the given normalized parameters, in place, dropping the effect's latency.
+static bool runBuiltinOffline(AudioBuffer& b, double rate, const std::string& name, const std::vector<std::pair<unsigned, double>>& params, std::string* err) {
+  plugins::PluginDescriptor d; d.name = name; d.format = plugins::Format::Builtin; d.bitness = 64;
+  auto fx = instruments::makeBuiltin(d);
+  if (!fx) { if (err) *err = "cannot build " + name; return false; }
+  for (const auto& p : params) fx->setParameterNormalized(p.first, std::clamp(p.second, 0.0, 1.0));
+  constexpr std::size_t kBlock = 256;
+  fx->prepare(rate, kBlock);
+  const std::size_t lat = fx->latencySamples();
+  const unsigned chans = static_cast<unsigned>(std::max<std::size_t>(2, b.channels));
+  AudioBuffer in(chans, kBlock), out(chans, kBlock), res(b.channels, b.frames);
+  for (std::size_t pos = 0; pos < b.frames + lat; pos += kBlock) {   // run past the end so the latency can be dropped
+    for (unsigned c = 0; c < chans; ++c) for (std::size_t i = 0; i < kBlock; ++i) { const std::size_t k = pos + i; in.channel(c)[i] = k < b.frames ? b.channel(std::min<std::size_t>(c, b.channels - 1))[k] : 0.f; }
+    fx->process(in, out);
+    for (std::size_t c = 0; c < b.channels; ++c) for (std::size_t i = 0; i < kBlock; ++i) { const std::size_t k = pos + i; if (k >= lat && k - lat < b.frames) res.channel(c)[k - lat] = out.channel(c)[i]; }
+  }
+  for (std::size_t c = 0; c < b.channels; ++c) std::copy(res.channel(c), res.channel(c) + b.frames, b.channel(c));
+  return true;
+}
+
+std::vector<plugins::ParamInfo> App::offlineEffectParameters(const std::string& name) const {
+  plugins::PluginDescriptor d; d.name = name; d.format = plugins::Format::Builtin; d.bitness = 64;
+  auto fx = instruments::makeBuiltin(d);
+  std::vector<plugins::ParamInfo> out;
+  if (!fx) return out;
+  for (auto& p : fx->parameters()) if (!p.hidden) out.push_back(p);
+  return out;
+}
+
+// Applies a built-in effect with chosen settings to the selected clip, or to every clip on the selected track. Each clip becomes a new
+// file; the whole thing is one undo step per clip. Returns how many clips were processed.
+int App::applyOfflineEffect(const std::string& name, const std::vector<std::pair<unsigned, double>>& params, bool wholeTrack) {
+  session::Track* t = session_->track(selTrack_);
+  if (!t) { setStatus("Select a track first"); return 0; }
+  std::vector<int> ids;
+  if (wholeTrack) { for (const auto& c : t->source->playlist()) if (c.audio) ids.push_back(c.id); }
+  else if (selClip_ >= 0) ids.push_back(selClip_);
+  if (ids.empty()) { setStatus("Select a clip on the timeline first"); return 0; }
+  int done = 0;
+  std::string err, last;
+  for (int id : ids) {
+    bool ok = false;
+    WEZT_PAUSED(ok = session_->processClip(selTrack_, id, "fx", [&](AudioBuffer& b, double rate, std::string* e) { return runBuiltinOffline(b, rate, name, params, e); }, &err));
+    if (ok) ++done; else last = err;
+  }
+  setStatus(done ? name + " applied to " + std::to_string(done) + (done == 1 ? " clip" : " clips") : "Clip effect: " + last);
+  return done;
+}
+
+// Plays the first few seconds of the selected clip through the effect, on a throwaway soloed track; the clip itself is not changed.
+bool App::previewOfflineEffect(const std::string& name, const std::vector<std::pair<unsigned, double>>& params, bool on) {
+  stemStopPreview();
+  if (!on) return true;
+  session::Track* t = session_->track(selTrack_);
+  const session::Clip* clip = nullptr;
+  std::vector<session::Clip> list;
+  if (t) { list = t->source->playlist(); for (const auto& c : list) if (c.id == selClip_ && c.audio) clip = &c; }
+  if (!clip) { setStatus("Select an audio clip first"); return false; }
+  const std::int64_t avail = static_cast<std::int64_t>(clip->audio->frames);
+  const std::int64_t from = std::clamp<std::int64_t>(clip->offset, 0, avail);
+  const std::int64_t len = std::min<std::int64_t>(std::clamp<std::int64_t>(clip->length, 0, avail - from), static_cast<std::int64_t>(session_->sampleRate() * 5));
+  if (len <= 0) { setStatus("The clip is empty"); return false; }
+  AudioBuffer b(static_cast<unsigned>(std::min<std::size_t>(2, clip->audio->channels)), static_cast<std::size_t>(len));
+  for (std::size_t c = 0; c < b.channels; ++c) std::copy(clip->audio->channel(c) + from, clip->audio->channel(c) + from + len, b.channel(c));
+  std::string err;
+  if (!runBuiltinOffline(b, session_->sampleRate(), name, params, &err)) { setStatus("Preview: " + err); return false; }
+  bool ok = false;
+  TrackId id = -1;
+  WEZT_PAUSED({
+    id = session_->addTrack("Effect preview", false, {0, 1});
+    ok = id >= 0 && session_->addBufferClip(id, "effect_preview", b, 0, &err) > 0;
+  });
+  if (!ok) { if (id >= 0) session_->removeTrack(id); setStatus("Preview: " + err); return false; }
+  session_->setSolo(id, true);
+  stemPreviewTrack_ = id; stemPreviewIdx_ = 98;
+  engine_->transport().locate(0);
+  engine_->transport().play();
+  return true;
+}
+
+void App::drawOfflineEffectPanel(bool have) {
+  std::vector<std::string> names;
+  for (const auto& e : instruments::builtinPlugins()) if (!e.second) names.push_back(e.first);
+  if (names.empty()) return;
+  offlineFxIndex_ = std::clamp(offlineFxIndex_, 0, static_cast<int>(names.size()) - 1);
+  ImGui::SetNextItemWidth(220);
+  if (ImGui::BeginCombo("##offfx", names[static_cast<std::size_t>(offlineFxIndex_)].c_str())) {
+    for (std::size_t i = 0; i < names.size(); ++i) if (ImGui::Selectable(names[i].c_str(), static_cast<int>(i) == offlineFxIndex_)) { offlineFxIndex_ = static_cast<int>(i); offlineFxParams_.clear(); }
+    ImGui::EndCombo();
+  }
+  const std::string& name = names[static_cast<std::size_t>(offlineFxIndex_)];
+  const auto infos = offlineEffectParameters(name);
+  if (offlineFxParams_.size() != infos.size()) { offlineFxParams_.clear(); for (const auto& p : infos) offlineFxParams_.push_back(static_cast<float>(p.defaultNormalized)); }
+  plugins::PluginDescriptor d; d.name = name; d.format = plugins::Format::Builtin; d.bitness = 64;
+  auto probe = instruments::makeBuiltin(d);
+  std::vector<std::pair<unsigned, double>> params;
+  for (std::size_t i = 0; i < infos.size(); ++i) {
+    float v = offlineFxParams_[i];
+    const std::string text = probe ? probe->parameterText(infos[i].id, static_cast<double>(v)) : std::string();
+    ImGui::SetNextItemWidth(170);
+    ImGui::PushID(static_cast<int>(i));
+    if (ImGui::SliderFloat(infos[i].name.c_str(), &v, 0.f, 1.f, text.empty() ? "%.2f" : text.c_str())) offlineFxParams_[i] = v;
+    ImGui::PopID();
+    params.push_back({infos[i].id, static_cast<double>(offlineFxParams_[i])});
+  }
+  ImGui::BeginDisabled(!have);
+  if (ImGui::Button(stemPreviewing() == 98 ? "Stop preview" : "Preview (5 s)")) previewOfflineEffect(name, params, stemPreviewing() != 98);
+  ImGui::SameLine();
+  if (ImGui::Button("Apply to clip")) applyOfflineEffect(name, params, false);
+  ImGui::SameLine();
+  if (ImGui::Button("Apply to every clip on the track")) applyOfflineEffect(name, params, true);
+  ImGui::EndDisabled();
+  if (ImGui::Button("Reset settings")) offlineFxParams_.clear();
 }
 
 }  // namespace wezt::ui

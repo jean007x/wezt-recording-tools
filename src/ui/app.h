@@ -205,6 +205,11 @@ class App {
   bool freezeTrack(session::TrackId t);
   bool unfreezeTrack(session::TrackId t);
   bool isFrozen(session::TrackId t) const { return frozen_.count(t) != 0; }
+  // Offline effects (AudioSuite-style): a built-in effect with your own settings (normalized 0..1 per parameter id) applied to the selected clip or to
+  // every clip on the selected track, each into a new file; and a 5-second preview of the selected clip through it.
+  std::vector<plugins::ParamInfo> offlineEffectParameters(const std::string& effect) const;
+  int applyOfflineEffect(const std::string& effect, const std::vector<std::pair<unsigned, double>>& params, bool wholeTrack);
+  bool previewOfflineEffect(const std::string& effect, const std::vector<std::pair<unsigned, double>>& params, bool on);
   // Clip colour: 0 = the track's colour, 1..8 = palette. The Clip FX window has swatches; Ctrl+Alt+K cycles.
   int selectedClipColor() const;
   bool setClipColor(session::TrackId t, int clipId, int color);
@@ -413,7 +418,9 @@ class App {
   void muteSelectedClip();
   void drawBigCounter();
   void drawClipFxWindow();
+  void drawOfflineEffectPanel(bool haveClip);
   bool showClipFx_ = false;
+  int offlineFxIndex_ = 0; std::vector<float> offlineFxParams_;
   float clipFxGainDb_ = 0.f, clipFxStretchPct_ = 100.f, clipFxSrcBpm_ = 120.f, clipFxSemis_ = 0.f; int clipFxMode_ = 0;
   float sampSrcBpm_ = 120.f;
   void groupTracksCommand();
