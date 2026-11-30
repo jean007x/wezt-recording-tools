@@ -235,6 +235,28 @@ int main() {
     // ---- draw everything (edit, mix, sampler, immersive, keymap) with data on screen
     app.loadDemo();
     for (auto v : {MainView::Edit, MainView::Mix}) { app.setView(v); frames(app, 3); }
+    {   // mixer meters: every mode draws, the setting sticks, and a playing tone gives a calibrated reading
+      app.setView(MainView::Mix);
+      CHECK(app.meterMode() == App::MeterMode::Peak);
+      for (auto m : {App::MeterMode::Vu, App::MeterMode::K20, App::MeterMode::K14, App::MeterMode::K12, App::MeterMode::Peak}) {
+        app.setMeterMode(m);
+        CHECK(app.meterMode() == m);
+        frames(app, 2);
+      }
+      app.setVuReferenceDb(-99); CHECK(app.vuReferenceDb() == -24);
+      app.setVuReferenceDb(5); CHECK(app.vuReferenceDb() == -12);
+      app.setVuReferenceDb(-18);
+      app.setMeterMode(App::MeterMode::Vu);
+      frames(app, 2);
+      auto* master = app.session().bus(session::kMaster)->strip;
+      std::vector<float> tone(4800);
+      for (int b = 0; b < 40; ++b) { for (std::size_t i = 0; i < tone.size(); ++i) tone[i] = 0.178f * std::sin(0.13f * static_cast<float>(i + static_cast<std::size_t>(b) * tone.size())); master->levels().feed(0, tone.data(), tone.size()); }
+      CHECK(std::fabs(app.meterReading(master, 0)) < 0.3f);                        // a sine of RMS -18 dBFS: on the 0 VU mark
+      app.setMeterMode(App::MeterMode::K20);
+      CHECK(std::fabs(app.meterReading(master, 0) - (20.f * std::log10(0.178f) + 20.f)) < 0.3f);   // K-20 reading of that same tone
+      app.setMeterMode(App::MeterMode::Peak);
+      CHECK(app.meterReading(nullptr, 0) < -100.f);
+    }
     {   // MIDI parts, piano roll and score
       const int part = app.newMidiPart("Test melody", "keys");
       CHECK(part >= 0 && app.midiParts().size() == 1);

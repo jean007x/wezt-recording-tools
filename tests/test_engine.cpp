@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "audio/audio_device.h"
+#include "dsp/meters.h"
 #include "engine/engine.h"
 #include "engine/graph.h"
 
@@ -532,7 +533,75 @@ static void testMonitorStage() {
   CHECK(energy(runSizes(r, 2, {200}), 0, 200) > 1e-3 && seen == 0);
 }
 
+static void feedSine(dsp::LevelMeters& m, double peakDbfs, double hz, double seconds, double rate = 48000.0, std::size_t block = 480) {
+  const double A = std::pow(10.0, peakDbfs / 20.0);
+  std::vector<float> x(block);
+  const std::size_t total = static_cast<std::size_t>(seconds * rate);
+  std::size_t k = 0;
+  while (k < total) {
+    for (std::size_t i = 0; i < block; ++i) x[i] = static_cast<float>(A * std::sin(2.0 * 3.14159265358979 * hz * static_cast<double>(k + i) / rate));
+    m.feed(0, x.data(), block);
+    k += block;
+  }
+}
+
+static void testLevelMeters() {
+  using dsp::LevelMeters;
+  {  // VU: a sine whose RMS is -18 dBFS reads 0 VU at the default reference; +6 dB reads +6; the reference can move
+    LevelMeters m; m.prepare(48000.0);
+    feedSine(m, -18.0 + 3.0103, 1000.0, 2.0);
+    CHECK(std::fabs(m.vuDb(0)) < 0.15f);
+    CHECK(std::fabs(m.vuDb(0, -20.f) - 2.f) < 0.15f);
+    feedSine(m, -12.0 + 3.0103, 1000.0, 2.0);
+    CHECK(std::fabs(m.vuDb(0) - 6.f) < 0.15f);
+  }
+  {  // VU ballistics: 99 % of the final level (about -0.09 dB) after 300 ms, but not after 100 ms; and it falls back slowly
+    LevelMeters a, b; a.prepare(48000.0); b.prepare(48000.0);
+    feedSine(a, -15.0, 1000.0, 0.3); feedSine(b, -15.0, 1000.0, 0.1);
+    const float full = -15.f - 3.0103f + 18.f;
+    CHECK(a.vuDb(0) > full - 0.4f && a.vuDb(0) <= full + 0.1f);
+    CHECK(b.vuDb(0) < full - 1.f);
+    feedSine(a, -80.0, 1000.0, 0.1);
+    CHECK(a.vuDb(0) < full - 3.f && a.vuDb(0) > -40.f);          // 100 ms after the tone stops it is still audible on the needle
+    feedSine(a, -80.0, 1000.0, 1.0);
+    CHECK(a.vuDb(0) < -40.f);
+  }
+  {  // K-System: a full-scale sine reads 0 dBFS, K-20 shows it at +20; a -20 dBFS sine is on the mark of K-20
+    LevelMeters m; m.prepare(48000.0);
+    feedSine(m, 0.0, 997.0, 3.0);
+    CHECK(std::fabs(m.rmsDbfs(0)) < 0.1f && std::fabs(m.kDb(0, 20) - 20.f) < 0.1f && std::fabs(m.kDb(0, 12) - 12.f) < 0.1f);
+    LevelMeters n; n.prepare(48000.0);
+    feedSine(n, -20.0, 997.0, 3.0);
+    CHECK(std::fabs(n.kDb(0, 20)) < 0.1f && std::fabs(n.kDb(0, 14) + 6.f) < 0.1f);
+    CHECK(std::fabs(n.peakDbfs(0) + 20.f) < 0.1f && std::fabs(n.peakK(0, 14) + 6.f) < 0.1f);
+  }
+  {  // a full-scale square reads +3 on the sine-calibrated scale; silence reads the floor; blocks of any size agree
+    LevelMeters m; m.prepare(48000.0);
+    std::vector<float> sq(4800);
+    for (std::size_t i = 0; i < sq.size(); ++i) sq[i] = (i / 24) % 2 ? 1.f : -1.f;
+    for (int i = 0; i < 40; ++i) m.feed(0, sq.data(), sq.size());
+    CHECK(std::fabs(m.rmsDbfs(0) - 3.0103f) < 0.1f);
+    LevelMeters s; s.prepare(48000.0);
+    std::vector<float> z(480, 0.f);
+    s.feed(0, z.data(), z.size());
+    CHECK(s.vuDb(0) < -90.f && s.rmsDbfs(0) < -90.f && s.peakDbfs(0) < -90.f);
+    LevelMeters p, q; p.prepare(48000.0); q.prepare(48000.0);
+    feedSine(p, -10.0, 440.0, 1.0, 48000.0, 480); feedSine(q, -10.0, 440.0, 1.0, 48000.0, 64);
+    CHECK(std::fabs(p.rmsDbfs(0) - q.rmsDbfs(0)) < 0.1f && std::fabs(p.vuDb(0) - q.vuDb(0)) < 0.1f);
+    CHECK(m.vuDb(99) < -90.f && m.peakDbfs(99) < -90.f);          // a channel that does not exist
+  }
+  {  // peak: instant attack, held for a second, then falls 12 dB per second
+    LevelMeters m; m.prepare(48000.0);
+    feedSine(m, -6.0, 1000.0, 0.1);
+    feedSine(m, -80.0, 1000.0, 0.5);
+    CHECK(m.peakDbfs(0) > -6.5f);                                 // still held
+    feedSine(m, -80.0, 1000.0, 1.5);
+    CHECK(m.peakDbfs(0) < -6.f - 10.f && m.peakDbfs(0) > -6.f - 14.f);   // 2 s after the peak: 1 s held, then 1 s of fall at 12 dB/s
+  }
+}
+
 int main() {
+  testLevelMeters();
   testMonitorStage();
   testMetronomeAndCountOff();
   testPreRoll();

@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "dsp/meters.h"
 #include "engine/context.h"
 #include "engine/graph.h"
 
@@ -129,8 +130,10 @@ class Strip : public Processor {
   AutomationLane& panLane() { return panLane_; }     // -1..1
   AutomationLane& muteLane() { return muteLane_; }   // 0 / 1
   PeakMeter& meter() { return meter_; }
+  dsp::LevelMeters& levels() { return levels_; }
+  const dsp::LevelMeters& levels() const { return levels_; }   // VU and K-System readings (see dsp/meters.h)
 
-  void prepare(double, std::size_t) override { first_ = true; }
+  void prepare(double rate, std::size_t) override { first_ = true; levels_.prepare(rate); }
 
   void process(const AudioBuffer& in, AudioBuffer& out) override {
     const std::size_t n = out.frames, ch = std::min(in.channels, out.channels);
@@ -153,6 +156,7 @@ class Strip : public Processor {
       const float* y = out.channel(c);
       for (std::size_t i = 0; i < n; ++i) p = std::max(p, std::fabs(y[i]));
       meter_.feed(c, p);
+      levels_.feed(c, y, n);
     }
   }
 
@@ -185,6 +189,7 @@ class Strip : public Processor {
   std::atomic<bool> mute_{false}, silenced_{false}, automate_{true};
   AutomationLane volLane_, panLane_, muteLane_;
   PeakMeter meter_;
+  dsp::LevelMeters levels_;
   float curL_ = 1.f, curR_ = 1.f;
   bool first_ = true;
 };

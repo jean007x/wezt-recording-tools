@@ -959,6 +959,21 @@ void App::handleKeys() {
   }
 }
 
+void App::setMeterMode(MeterMode m) { prefs_.meterMode = static_cast<int>(m); savePrefs(prefs_); }
+void App::setVuReferenceDb(int dbfs) { prefs_.vuReferenceDb = std::clamp(dbfs, -24, -12); savePrefs(prefs_); }
+
+float App::meterReading(const session::Strip* strip, std::size_t ch) {
+  if (!strip) return -120.f;
+  const auto& l = strip->levels();
+  switch (meterMode()) {
+    case MeterMode::Vu: return l.vuDb(ch, static_cast<float>(prefs_.vuReferenceDb));
+    case MeterMode::K20: return l.kDb(ch, 20);
+    case MeterMode::K14: return l.kDb(ch, 14);
+    case MeterMode::K12: return l.kDb(ch, 12);
+    default: return l.peakDbfs(ch);
+  }
+}
+
 // ---- top level ------------------------------------------------------------------------------
 void App::updateMeters() {
   auto feed = [&](session::Strip* st) {

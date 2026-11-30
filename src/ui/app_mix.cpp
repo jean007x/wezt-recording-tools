@@ -27,6 +27,22 @@ void App::drawMix() {
   const float stripW = 112.f;
   const auto ids = session_->trackIds();
   const auto busIds = session_->busIds();
+  {   // meter type: peak, VU, or a K-System scale
+    static const char* kModes[] = {"Peak", "VU", "K-20", "K-14", "K-12"};
+    int mode = static_cast<int>(meterMode());
+    ImGui::TextDisabled("Meters");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(90);
+    if (ImGui::Combo("##metermode", &mode, kModes, 5)) setMeterMode(static_cast<MeterMode>(mode));
+    if (meterMode() == MeterMode::Vu) {
+      ImGui::SameLine();
+      int ref = vuReferenceDb();
+      ImGui::SetNextItemWidth(150);
+      if (ImGui::SliderInt("0 VU =##vuref", &ref, -24, -12, "%d dBFS")) setVuReferenceDb(ref);
+    }
+    ImGui::SameLine();
+    ImGui::TextDisabled(meterMode() == MeterMode::Peak ? "sample peak" : meterMode() == MeterMode::Vu ? "average level, 300 ms needle" : "RMS, 0 is 20/14/12 dB below full scale");
+  }
   ImGui::BeginChild("##mixscroll", ImVec2(0, 0), ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar);
   auto drawStrip = [&](const char* title, session::Strip* strip, session::Track* track, TrackId tid, BusId bid, bool isMaster) {
     const bool isBus = !track;
@@ -134,11 +150,21 @@ void App::drawMix() {
     ImGui::SameLine();
     const ImVec2 mp = ImGui::GetCursorScreenPos();
     const float pl = levels_[strip][0], pr = levels_[strip][1];
-    style::ledMeter(ImGui::GetWindowDrawList(), ImVec2(mp.x + 2, fp.y + 2), ImVec2(9, avail - 4), pl, strip->meter().clipped());
-    style::ledMeter(ImGui::GetWindowDrawList(), ImVec2(mp.x + 13, fp.y + 2), ImVec2(9, avail - 4), pr, strip->meter().clipped());
+    if (meterMode() == MeterMode::Peak) {
+      style::ledMeter(ImGui::GetWindowDrawList(), ImVec2(mp.x + 2, fp.y + 2), ImVec2(9, avail - 4), pl, strip->meter().clipped());
+      style::ledMeter(ImGui::GetWindowDrawList(), ImVec2(mp.x + 13, fp.y + 2), ImVec2(9, avail - 4), pr, strip->meter().clipped());
+    } else {
+      const bool vu = meterMode() == MeterMode::Vu;
+      const int kType = meterMode() == MeterMode::K20 ? 20 : meterMode() == MeterMode::K14 ? 14 : 12;
+      const float lo = vu ? -20.f : -30.f, hi = vu ? 3.f : 12.f;
+      for (std::size_t ch = 0; ch < 2; ++ch)
+        style::scaleMeter(ImGui::GetWindowDrawList(), ImVec2(mp.x + 2 + 11.f * static_cast<float>(ch), fp.y + 2), ImVec2(9, avail - 4), meterReading(strip, ch),
+                          vu ? lo - 1.f : strip->levels().peakK(ch, kType), lo, hi, !vu);
+    }
     ImGui::Dummy(ImVec2(26, avail));
     if (ImGui::IsItemClicked()) strip->meter().resetClip();
-    ImGui::TextDisabled("%.1f dB", static_cast<double>(db));
+    if (meterMode() == MeterMode::Peak) ImGui::TextDisabled("%.1f dB", static_cast<double>(db));
+    else ImGui::TextDisabled("%.1f dB  %+.1f", static_cast<double>(db), static_cast<double>(std::max(meterReading(strip, 0), meterReading(strip, 1))));
     // name
     if (track) {
       ImGui::SetNextItemWidth(stripW - 16);

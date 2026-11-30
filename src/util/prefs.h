@@ -13,6 +13,8 @@ struct Prefs {
   bool clickOn = false;            // metronome click on
   int countOffBars = 0;            // count-off before recording: 0, 1, 2 or 4 bars
   int preRollSeconds = 0;          // pre-roll before recording from the playhead: 0, 2, 4 or 8 seconds
+  int meterMode = 0;               // mixer meters: 0 peak, 1 VU, 2 K-20, 3 K-14, 4 K-12
+  int vuReferenceDb = -18;         // where 0 VU sits in dBFS (-24..-12)
   std::vector<std::string> recent; // recently saved or opened sessions, newest first (at most 8)
   std::string introSoundPath;      // empty = the built-in sound; otherwise a WAV or MP3 the user chose
 };

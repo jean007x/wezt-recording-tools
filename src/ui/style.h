@@ -154,6 +154,26 @@ inline void ledMeter(ImDrawList* dl, ImVec2 pos, ImVec2 size, float level, bool 
   if (clipped) dl->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + 4), rgba(1.f, 0.1f, 0.1f));
 }
 
+// A calibrated meter (VU or K-System): the bar shows `valueDb` on a scale from minDb to maxDb with 0 marked; `peakDb` (or below
+// minDb for none) draws a thin line. Colours: below 0 green; K: 0..+4 yellow and above red; VU: above 0 red.
+inline void scaleMeter(ImDrawList* dl, ImVec2 pos, ImVec2 size, float valueDb, float peakDb, float minDb, float maxDb, bool kStyle) {
+  dl->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y), rgba(0.02f, 0.02f, 0.025f), 1.5f);
+  const float seg = 3.f, gap = 1.f;
+  const int n = std::max(2, static_cast<int>(size.y / (seg + gap)));
+  for (int i = 0; i < n; ++i) {
+    const float segDb = minDb + (maxDb - minDb) * static_cast<float>(i) / static_cast<float>(n - 1);
+    const bool lit = valueDb >= segDb;
+    const ImU32 on = segDb > (kStyle ? 4.f : 0.f) ? rgba(1.f, 0.22f, 0.18f) : (kStyle && segDb > 0.f) ? rgba(1.f, 0.82f, 0.15f) : rgba(0.2f, 0.9f, 0.4f);
+    const float y = pos.y + size.y - (static_cast<float>(i) + 1.f) * (seg + gap);
+    dl->AddRectFilled(ImVec2(pos.x + 1, y), ImVec2(pos.x + size.x - 1, y + seg), lit ? on : shade(on, 0.17f, 255));
+  }
+  const float zeroY = pos.y + size.y - size.y * (0.f - minDb) / (maxDb - minDb);
+  dl->AddLine(ImVec2(pos.x - 2, zeroY), ImVec2(pos.x + size.x + 2, zeroY), rgba(1.f, 1.f, 1.f, 0.85f), 1.f);
+  if (peakDb > minDb) {
+    const float py = pos.y + size.y - size.y * (std::min(peakDb, maxDb) - minDb) / (maxDb - minDb);
+    dl->AddLine(ImVec2(pos.x, py), ImVec2(pos.x + size.x, py), rgba(0.95f, 0.95f, 1.f, 0.9f), 2.f);
+  }
+}
 
 // ---- instrument widgets ---------------------------------------------------------------------
 inline const ImU32 kGold = 0xFF3FB8E8;   // active / value colour of the instrument panels

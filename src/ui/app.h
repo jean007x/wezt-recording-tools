@@ -205,6 +205,14 @@ class App {
   bool freezeTrack(session::TrackId t);
   bool unfreezeTrack(session::TrackId t);
   bool isFrozen(session::TrackId t) const { return frozen_.count(t) != 0; }
+  // ---- Mixer meters: peak (default), VU, or K-System K-20 / K-14 / K-12 (see dsp/meters.h). Remembered between runs.
+  enum class MeterMode { Peak = 0, Vu = 1, K20 = 2, K14 = 3, K12 = 4 };
+  MeterMode meterMode() const { return static_cast<MeterMode>(prefs_.meterMode); }
+  void setMeterMode(MeterMode m);
+  int vuReferenceDb() const { return prefs_.vuReferenceDb; }
+  void setVuReferenceDb(int dbfs);                    // where 0 VU sits, -24..-12 dBFS
+  // The reading the mixer shows for a strip channel in the current mode (dB on that mode's scale; the peak mode gives dBFS).
+  float meterReading(const session::Strip* strip, std::size_t channel);
   // Offline effects (AudioSuite-style): a built-in effect with your own settings (normalized 0..1 per parameter id) applied to the selected clip or to
   // every clip on the selected track, each into a new file; and a 5-second preview of the selected clip through it.
   std::vector<plugins::ParamInfo> offlineEffectParameters(const std::string& effect) const;

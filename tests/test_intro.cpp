@@ -37,6 +37,13 @@ static void testPrefs() {
   Prefs q = loadPrefs(file);
   CHECK(q.clickOn && q.countOffBars == 2 && q.preRollSeconds == 4);
   CHECK(!q.introEnabled && !q.introLogoBlack && q.introSoundPath == "/music/my intro = v2.mp3");
+  p.meterMode = 3; p.vuReferenceDb = -20;
+  CHECK(savePrefs(p, file));
+  q = loadPrefs(file);
+  CHECK(q.meterMode == 3 && q.vuReferenceDb == -20 && loadPrefs("").meterMode == 0 && loadPrefs("").vuReferenceDb == -18);
+  { std::ofstream f(file, std::ios::trunc); f << "meter_mode=99\nvu_reference=-3\n"; }   // out of range values are clamped
+  q = loadPrefs(file);
+  CHECK(q.meterMode == 4 && q.vuReferenceDb == -12);
   p.introEnabled = true; p.introSoundPath.clear();
   CHECK(savePrefs(p, file));
   q = loadPrefs(file);

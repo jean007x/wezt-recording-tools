@@ -52,7 +52,7 @@ the window on a real display, real audio hardware, a real MIDI keyboard, commerc
 | Aux inputs | covered by buses; Routing Folders, Master Fader, Video tracks as separate track types not built |
 | Commit / Freeze | offline bounce, Commit Track and Bounce Track (to a new track), and Freeze / Unfreeze (Ctrl+Alt+Shift+F: renders to a new track, mutes the original; Unfreeze reverses it) |
 | Track Pin, Playlist colour coding | Track Pin done (P on the header, Ctrl+Shift+P: pinned tracks stay at the top while the rest scroll); clip colours done (Clip FX window swatches, Ctrl+Alt+K, saved with the session) |
-| LUFS, peak meters | LUFS in analysis and immersive meter; VU / K-System not built |
+| LUFS, peak meters, VU, K-System | LUFS in analysis and the immersive meter; peak meters in the mixer. **VU** (300 ms needle, 0 VU set anywhere from -24 to -12 dBFS, default -18) and **K-System K-20 / K-14 / K-12** (RMS calibrated so a full-scale sine reads 0 dBFS, about 600 ms window, with a peak line) are chosen from the Meters box at the top of the Mix window and remembered between runs. Tested: calibration against sines, rise and fall times, block-size independence. The window is measured per block, so it is exact for steady signals and a close approximation for changing ones; the K-System meter uses an exponential 600 ms average, not a sliding rectangular window; no K-weighting or pink-noise calibration tool is included; the meters were never seen on a real screen |
 
 ## Other windows and systems
 
