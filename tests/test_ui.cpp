@@ -667,6 +667,100 @@ int main() {
     CHECK(found == 3);
     std::filesystem::remove(path);
   }
+  {  // Trimmer variants: Time stretches the audio to the new edge, Loop repeats it, Standard trims
+    App app;
+    frames(app);
+    auto& s = app.session();
+    app.execute(Command::AddTrack);
+    const auto t = app.selectedTrack();
+    auto buf = std::make_shared<AudioBuffer>(2, 48000);
+    for (std::size_t i = 0; i < 48000; ++i) { buf->channel(0)[i] = buf->channel(1)[i] = 0.3f * std::sin(0.06f * static_cast<float>(i)); }
+    session::Clip proto; proto.audio = buf; proto.start = 10000; proto.length = 48000; proto.name = "tone";
+    const int id = s.addClip(t, proto);
+    auto get = [&](int cid) { for (const auto& k : s.track(t)->source->playlist()) if (k.id == cid) return k; return session::Clip{}; };
+    CHECK(app.trimMode() == TrimMode::Standard);
+    CHECK(app.trimClipEdge(t, id, false, 10000 + 24000) && get(id).length == 24000 && get(id).start == 10000);   // standard: shorter, same audio
+    CHECK(app.trimClipEdge(t, id, false, 10000 + 48000) && get(id).length == 48000);                            // and back out to the end of the file
+    CHECK(app.trimClipEdge(t, id, true, 10000 + 12000) && get(id).start == 22000 && get(id).offset == 12000 && get(id).length == 36000);
+    app.trimClipEdge(t, id, true, 10000);
+    CHECK(get(id).start == 10000 && get(id).offset == 0 && get(id).length == 48000);
+    CHECK(!app.trimClipEdge(t, 999, false, 5) && !app.trimClipEdge(99, id, false, 5));
+    // Time: the end edge dragged to twice the length
+    app.setTrimMode(TrimMode::Time);
+    CHECK(app.trimClipEdge(t, id, false, 10000 + 96000));
+    const auto st = get(id);
+    CHECK(st.start == 10000 && std::llabs(st.length - 96000) < 1500 && st.offset == 0 && st.audio && st.audio != buf);
+    CHECK(s.track(t)->source->playlist().size() == 1);
+    // the stretched audio is the same tone at the same pitch: count zero crossings in the first half second against the original
+    auto crossings = [&](const AudioBuffer& b, std::size_t n) { int z = 0; for (std::size_t i = 1; i < n; ++i) if ((b.channel(0)[i - 1] < 0) != (b.channel(0)[i] < 0)) ++z; return z; };
+    const int zOrig = crossings(*buf, 24000), zNew = crossings(*st.audio, 24000);
+    CHECK(std::abs(zNew - zOrig) < zOrig / 10 + 4);
+    // start edge: the end stays put, the start moves, the audio is squeezed to half
+    const std::int64_t endBefore = st.start + st.length;
+    CHECK(app.trimClipEdge(t, id, true, st.start + st.length / 2));
+    const auto sq = get(id);
+    CHECK(sq.start + sq.length == endBefore && std::llabs(sq.length - st.length / 2) < 1500);
+    // limits: a stretch beyond 4x is clamped, a clip squeezed to nothing is refused
+    CHECK(!app.trimClipEdge(t, id, false, sq.start + 10));
+    CHECK(app.trimClipEdge(t, id, false, sq.start + sq.length * 10) && get(id).length < sq.length * 5);
+    // Loop: dragging the end out repeats the clip; dragging in is an ordinary trim
+    app.setTrimMode(TrimMode::Loop);
+    const int base = s.addClip(t, [&]{ session::Clip k = proto; k.start = 400000; k.length = 5000; k.name = "loop"; return k; }());
+    CHECK(app.trimClipEdge(t, base, false, 400000 + 12500));
+    int copies = 0;
+    for (const auto& k : s.track(t)->source->playlist()) if (k.name == "loop") ++copies;
+    CHECK(copies == 3 && get(base).length == 5000);
+    CHECK(app.trimClipEdge(t, base, false, 400000 + 2000) && get(base).length == 2000);
+    // undo and redo put the clips back (a stretch, a loop, a trim)
+    app.setTrimMode(TrimMode::Time);
+    const std::int64_t lenNow = get(id).length;
+    const auto audioNow = get(id).audio;
+    CHECK(app.trimClipEdge(t, id, false, get(id).start + lenNow / 2) && get(id).length < lenNow);
+    CHECK(app.undoEdit() && get(id).length == lenNow && get(id).audio == audioNow);
+    CHECK(app.redoEdit() && get(id).length < lenNow);
+    CHECK(app.undoEdit() && get(id).length == lenNow);
+    app.setTrimMode(TrimMode::Loop);
+    const auto before = s.track(t)->source->playlist().size();
+    CHECK(app.trimClipEdge(t, base, false, 400000 + 20000) && s.track(t)->source->playlist().size() > before);
+    CHECK(app.undoEdit() && s.track(t)->source->playlist().size() == before);
+    // locked clips refuse every variant
+    for (auto m : {TrimMode::Standard, TrimMode::Time, TrimMode::Loop}) {
+      app.setTrimMode(m);
+      auto list = s.track(t)->source->playlist();
+      for (auto& k : list) if (k.id == base) k.locked = true;
+      s.track(t)->source->setPlaylist(list);
+      CHECK(!app.trimClipEdge(t, base, false, 400000 + 9000));
+    }
+    // the toolbar draws with each variant and mode
+    for (auto m : {TrimMode::Standard, TrimMode::Time, TrimMode::Loop}) { app.setTrimMode(m); for (auto e : {dsp::ElasticMode::Polyphonic, dsp::ElasticMode::Rhythmic}) { app.setTrimElasticMode(e); frames(app, 2); } }
+  }
+  {  // dragging with the mouse in Time mode: the clip changes only when the button is let go
+    App app;
+    frames(app);
+    auto& s = app.session();
+    app.execute(Command::AddTrack);
+    const auto t = app.selectedTrack();
+    auto buf = std::make_shared<AudioBuffer>(2, 48000);
+    for (std::size_t i = 0; i < 48000; ++i) buf->channel(0)[i] = buf->channel(1)[i] = 0.3f * std::sin(0.05f * static_cast<float>(i));
+    session::Clip k; k.audio = buf; k.start = 0; k.length = 24000; k.name = "d";
+    const int id = s.addClip(t, k);
+    app.selectTrack(t);
+    app.setTrimMode(TrimMode::Loop);
+    app.execute(Command::ToolTrimmer);
+    frames(app, 3);
+    const auto g = app.timelineGeometry();
+    std::size_t rowOf = 0; { const auto ids = s.trackIds(); for (std::size_t i = 0; i < ids.size(); ++i) if (ids[i] == t) rowOf = i; }
+    const float y = g.lanesTop + g.laneH * (static_cast<float>(rowOf) + 0.5f);
+    const float xEnd = g.x0 + static_cast<float>((24000.0 - g.scroll) / g.framesPerPixel);
+    ImGuiIO& io = ImGui::GetIO();
+    io.AddMousePosEvent(xEnd - 3.f, y); frames(app, 2);
+    io.AddMouseButtonEvent(0, true); frames(app, 2);
+    io.AddMousePosEvent(xEnd + 3.f + static_cast<float>(24000.0 / g.framesPerPixel), y); frames(app, 2);
+    CHECK(s.track(t)->source->playlist().size() == 1);       // still one clip while the button is down
+    io.AddMouseButtonEvent(0, false); frames(app, 2);
+    CHECK(s.track(t)->source->playlist().size() >= 2);       // the repeat appears on release
+    (void)id;
+  }
   {  // Routing Folders in the app: make, fold (the tracks leave the timeline), draw, dissolve; track-header meters in every mode
     App app;
     frames(app);

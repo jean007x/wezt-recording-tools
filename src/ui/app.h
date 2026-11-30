@@ -36,6 +36,7 @@
 #include "session/session.h"
 #include "ui/commands.h"
 #include "ui/intro_sound.h"
+#include "dsp/elastic.h"
 #include "immersive/headfit.h"
 #include "library/connectors.h"
 #include "util/prefs.h"
@@ -43,6 +44,9 @@
 namespace wezt::ui {
 
 enum class Tool { Zoomer, Trimmer, Selector, Grabber, Scrubber, Pencil, Smart };
+// The Trimmer's variants: Standard moves the clip's edge, Time stretches or squeezes the audio to fit the new edge (the audio keeps its pitch),
+// Loop repeats the clip's content to fill the space when the edge is dragged outward.
+enum class TrimMode { Standard, Time, Loop };
 enum class EditMode { Shuffle, Slip, Spot, Grid };
 enum class MainView { Edit, Mix };
 
@@ -206,6 +210,15 @@ class App {
   bool freezeTrack(session::TrackId t);
   bool unfreezeTrack(session::TrackId t);
   bool isFrozen(session::TrackId t) const { return frozen_.count(t) != 0; }
+  // ---- Trimmer variants
+  TrimMode trimMode() const { return trimMode_; }
+  void setTrimMode(TrimMode m) { trimMode_ = m; }
+  dsp::ElasticMode trimElasticMode() const { return trimElastic_; }
+  void setTrimElasticMode(dsp::ElasticMode m) { trimElastic_ = m; }
+  // Moves one edge of a clip to `newPos` (timeline frames) in the current trim mode. Standard trims; Time stretches the clip's audio so it fills
+  // exactly the new length (a quarter to four times the old one); Loop repeats the content when the edge goes outward and trims when it goes inward.
+  // Returns false (with a status message) when nothing could be done. Undoable (a stretched clip keeps its new file; undo points back at the old one).
+  bool trimClipEdge(session::TrackId track, int clipId, bool startEdge, std::int64_t newPos);
   // ---- Routing Folders (Extensions > Routing Folders, or the FOLDERS button): a folder is a bus; its members are routed to it, it has its own
   // fader and mute, and a closed folder folds its tracks out of the timeline.
   session::BusId createFolder(const std::string& name, const std::vector<session::TrackId>& members);   // -1 when nothing was added
@@ -395,6 +408,7 @@ class App {
   void drawExtensions();
   void drawHeadFit();
   void drawRoutingFolders();
+  bool trimClipEdgeNoUndo(session::TrackId track, int clipId, bool startEdge, std::int64_t newPos);
   void drawPartners();
   void onlinePoll();
   void connectorLoad();
@@ -468,6 +482,7 @@ class App {
   double deviceRetryAt_ = 0.0;
 
   Tool tool_ = Tool::Selector;
+  TrimMode trimMode_ = TrimMode::Standard; dsp::ElasticMode trimElastic_ = dsp::ElasticMode::Polyphonic; std::int64_t trimPreview_ = -1; bool trimVariantDrag_ = false;
   EditMode mode_ = EditMode::Slip;
   MainView view_ = MainView::Edit;
   session::TrackId selTrack_ = 0;

@@ -15,6 +15,7 @@
 #include "edit/clip_tools.h"
 #include "dsp/elastic.h"
 #include "instruments/builtin.h"
+#include "session/clip_edit.h"
 #include "ui/app.h"
 #include "ui/style.h"
 
@@ -363,6 +364,80 @@ void App::drawOfflineEffectPanel(bool have) {
 }  // namespace wezt::ui
 
 namespace wezt::ui {
+
+bool App::trimClipEdge(session::TrackId trackId, int clipId, bool startEdge, std::int64_t newPos) {
+  session::Track* t0 = session_->track(trackId);
+  if (!t0) return false;
+  const std::vector<Clip> before = t0->source->playlist();
+  if (!trimClipEdgeNoUndo(trackId, clipId, startEdge, newPos)) return false;
+  const std::vector<Clip> after = t0->source->playlist();
+  edit::UndoStep st;
+  st.label = trimMode_ == TrimMode::Time ? "Time trim" : trimMode_ == TrimMode::Loop ? "Loop trim" : "Trim clip";
+  auto restore = [this, trackId](const std::vector<Clip>& list) { if (session::Track* t = session_->track(trackId)) t->source->setPlaylist(list); };
+  st.undo = [restore, before] { restore(before); };
+  st.redo = [restore, after] { restore(after); };
+  undo_.record(std::move(st));
+  return true;
+}
+
+bool App::trimClipEdgeNoUndo(session::TrackId trackId, int clipId, bool startEdge, std::int64_t newPos) {
+  session::Track* t = session_->track(trackId);
+  if (!t) return false;
+  auto list = t->source->playlist();
+  Clip* c = nullptr;
+  for (auto& k : list) if (k.id == clipId) c = &k;
+  if (!c) return false;
+  if (c->locked) { setStatus("The clip is locked"); return false; }
+  const std::int64_t s0 = c->start, e0 = c->start + c->length;
+  // the standard trim: the audio stays where it is on the timeline
+  auto standard = [&]() {
+    if (startEdge) {
+      const std::int64_t ns = std::clamp<std::int64_t>(newPos, s0 - c->offset, e0 - 64);
+      c->offset += ns - s0; c->length = e0 - ns; c->start = ns;
+    } else {
+      const std::int64_t room = c->audio ? static_cast<std::int64_t>(c->audio->frames) - c->offset : c->length;
+      c->length = std::clamp<std::int64_t>(newPos - s0, 64, std::max<std::int64_t>(64, room));
+    }
+    t->source->setPlaylist(std::move(list));
+    return true;
+  };
+  if (trimMode_ == TrimMode::Standard) return standard();
+  if (trimMode_ == TrimMode::Loop) {
+    std::vector<Clip> extra;
+    Clip orig = *c;
+    if (!session::loopTrim(orig, startEdge, newPos, extra)) return standard();   // inward: an ordinary trim
+    *c = orig;
+    for (auto& e : extra) { e.id = t->nextClipId++; list.push_back(std::move(e)); }
+    const int n = static_cast<int>(extra.size());
+    t->source->setPlaylist(std::move(list));
+    setStatus("Looped the clip " + std::to_string(n) + (n == 1 ? " more time" : " more times"));
+    return true;
+  }
+  // Time: the clip's audio is stretched to fill the new length
+  if (!c->audio) { setStatus("The clip has no audio"); return false; }
+  const std::int64_t oldLen = c->length;
+  const std::int64_t want = startEdge ? e0 - newPos : newPos - s0;
+  if (want < 64) { setStatus("The clip would be too short"); return false; }
+  const double ratio = std::clamp(static_cast<double>(want) / static_cast<double>(oldLen), 0.25, 4.0);
+  if (std::fabs(ratio - 1.0) < 1e-4) return true;
+  const dsp::ElasticMode mode = trimElastic_;
+  std::string err;
+  bool ok = false;
+  WEZT_PAUSED(ok = session_->processClip(trackId, clipId, "time", [&](AudioBuffer& b, double rate, std::string*) { b = dsp::elasticStretch(b, ratio, mode, rate); return true; }, &err, true));
+  if (!ok) { setStatus("Time trim: " + err); return false; }
+  // the clip now has the stretched length; put its edges where they belong
+  list = t->source->playlist();
+  for (auto& k : list) if (k.id == clipId) {
+    k.length = std::min<std::int64_t>(k.length, static_cast<std::int64_t>(k.audio ? k.audio->frames : 0));
+    if (startEdge) k.start = e0 - k.length;
+    else k.start = s0;
+  }
+  t->source->setPlaylist(std::move(list));
+  char msg[80];
+  std::snprintf(msg, sizeof msg, "Time trim: clip stretched to %.0f%%", ratio * 100.0);
+  setStatus(msg);
+  return true;
+}
 
 void App::drawSpecialPasteWindow() {
   ImGui::SetNextWindowSize(ImVec2(330, 190), ImGuiCond_FirstUseEver);

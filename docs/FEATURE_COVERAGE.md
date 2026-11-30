@@ -23,7 +23,7 @@ the window on a real display, real audio hardware, a real MIDI keyboard, commerc
 | Feature | State |
 |---|---|
 | Edit modes Shuffle / Slip / Grid; Spot | Shuffle (`shuffleClose`), Slip, Grid (`snapToGrid`) done; Spot dialog done (click a clip in Spot mode, or Shift+F3: type an exact start time) |
-| Tools: Trim, Selector, Grabber, Smart, Zoomer | in the UI, with Scrubber and Pencil (gain line); Time/Loop trim variants not built |
+| Tools: Trim, Selector, Grabber, Smart, Zoomer | in the UI, with Scrubber and Pencil (gain line). The Trimmer has three variants, chosen from the box beside the tools: **Standard**; **Time**, which stretches or squeezes the clip's audio (same pitch, with the Polyphonic/Rhythmic/Monophonic/Varispeed engine you pick) to fill exactly the new edge, a quarter to four times its length, into a new file; **Loop**, which repeats the clip's content when an edge is dragged outward (end or start edge; fades move to the outer pieces, the gain line follows) and trims when dragged inward. Time and Loop apply when the mouse is released, with a line showing where the edge will land. Not the same as Pro Tools: Loop trim makes ordinary clips (shared audio) rather than one looping clip with a loop boundary, there is no live stretch preview while dragging. Trims are undoable (Ctrl+Z) |
 | Counter, sub counter, selection start/end/length, rulers, overview, track/group lists, markers ruler, track headers | in the UI |
 | Zoom presets 1-5, nudge and grid value boxes | in the UI |
 | Tab to Transients | engine only (`tabToNextTransient`, `tabToPreviousTransient`) |

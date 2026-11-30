@@ -17,6 +17,7 @@
 #include "edit/undo.h"
 #include "dsp/elastic.h"
 #include "instruments/wezt_synth.h"
+#include "session/clip_edit.h"
 #include "session/session.h"
 
 using namespace wezt;
@@ -851,6 +852,39 @@ static void testProcessClip() {
   CHECK(!s.processClip(t, 9999, "x", [](AudioBuffer&, double, std::string*) { return true; }, &err));
 }
 
+static void testLoopTrim() {
+  Clip c = clipOf(mono(1000, 0.5f), 5000);       // 1000 frames at 5000
+  c.offset = 100; c.length = 600; c.fadeIn = 50; c.fadeOut = 80;
+  c.gainEnv.add(0, 0.f); c.gainEnv.add(400, -6.f);
+  std::vector<Clip> extra;
+  // not beyond the edge: refused (an ordinary trim)
+  Clip a = c;
+  CHECK(!loopTrim(a, false, 5600, extra) && !loopTrim(a, false, 5000, extra) && !loopTrim(a, true, 5000, extra) && !loopTrim(a, true, 6000, extra) && extra.empty());
+  Clip empty = c; empty.length = 0;
+  CHECK(!loopTrim(empty, false, 9000, extra));
+  // end edge: two and a half repeats
+  a = c;
+  CHECK(loopTrim(a, false, 5600 + 1500, extra));
+  CHECK(extra.size() == 3 && a.length == 600 && a.start == 5000 && a.fadeIn == 50 && a.fadeOut == 0);
+  CHECK(extra[0].start == 5600 && extra[0].length == 600 && extra[1].start == 6200 && extra[1].length == 600 && extra[2].start == 6800 && extra[2].length == 300);
+  CHECK(extra[0].offset == 100 && extra[2].offset == 100 && extra[0].fadeIn == 0 && extra[0].fadeOut == 0 && extra[2].fadeOut == 80);
+  CHECK(extra[0].gainEnv.points().size() == 2 && extra[2].gainEnv.points().size() == 1);   // the last piece plays only the first 300 frames of the line
+  // start edge: going left plays the end of the content first
+  a = c;
+  CHECK(loopTrim(a, true, 5000 - 1000, extra));
+  CHECK(extra.size() == 2 && a.start == 5000 && a.fadeIn == 0 && a.fadeOut == 80);
+  CHECK(extra[0].start == 4400 && extra[0].length == 600 && extra[0].offset == 100);
+  CHECK(extra[1].start == 4000 && extra[1].length == 400 && extra[1].offset == 100 + 200 && extra[1].fadeIn == 50);
+  // the pieces tile the new span exactly with no gap or overlap
+  std::int64_t at = 4000;
+  std::vector<Clip> all = {extra[1], extra[0], a};
+  for (const auto& p : all) { CHECK(p.start == at); at += p.length; }
+  CHECK(at == 5600);
+  // a runaway request is capped
+  a = c;
+  CHECK(loopTrim(a, false, 5600 + 100000000, extra) && extra.size() == 512);
+}
+
 static void testRoutingFolders() {
   const std::string dir = (fs::temp_directory_path() / "wezt_folders").string();
   fs::remove_all(dir);
@@ -961,6 +995,7 @@ static void testConsolidateAndRenderTrack() {
 }
 
 int main() {
+  testLoopTrim();
   testRoutingFolders();
   testHalfSpeedPlayback();
   testLoopRecording();

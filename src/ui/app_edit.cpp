@@ -206,6 +206,19 @@ void App::drawTransport() {
   ImGui::SameLine(0, 2);
   if (st::toolButton("##tpen", st::TIcon::Pencil, tool_ == Tool::Pencil, blue, ImVec2(30, 22))) execute(Command::ToolPencil);
   if (ImGui::IsItemHovered()) ImGui::SetTooltip("Pencil: draw the clip gain line on the selected clip");
+  ImGui::SameLine(0, 8);
+  {
+    int tm = static_cast<int>(trimMode_);
+    ImGui::SetNextItemWidth(78);
+    if (ImGui::Combo("##trimmode", &tm, "Standard\0Time\0Loop\0")) { trimMode_ = static_cast<TrimMode>(tm); tool_ = Tool::Trimmer; }
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Trimmer variant: Standard moves the edge, Time stretches the audio to fit the new edge, Loop repeats the clip to fill it");
+    if (trimMode_ == TrimMode::Time) {
+      ImGui::SameLine(0, 2);
+      int em = static_cast<int>(trimElastic_);
+      ImGui::SetNextItemWidth(92);
+      if (ImGui::Combo("##trimelastic", &em, "Polyphonic\0Rhythmic\0Monophonic\0Varispeed\0")) trimElastic_ = static_cast<dsp::ElasticMode>(em);
+    }
+  }
   ImGui::EndGroup();
 
   // ---- second row: transport, follow/loop, tracks (+ - Dup), markers, window
@@ -912,6 +925,8 @@ void App::drawEdit() {
         const float x0 = frameToX(c->start), x1 = frameToX(c->start + c->length);
         if (tool == Tool::Trimmer) dragKind_ = std::fabs(mouse.x - x0) < std::fabs(mouse.x - x1) ? 2 : 3;
         else dragKind_ = (mouse.x - x0 < 6.f) ? 2 : (x1 - mouse.x < 6.f) ? 3 : 1;
+        trimVariantDrag_ = tool == Tool::Trimmer && trimMode_ != TrimMode::Standard && dragKind_ != 1;
+        trimPreview_ = -1;
         dragging_ = true;
       } else {
         dragKind_ = 4; dragOrigin_ = snap(f); selStart_ = selEnd_ = dragOrigin_; dragging_ = true;
@@ -920,7 +935,12 @@ void App::drawEdit() {
     }
   }
   if (dragging_) {
-    if (!ImGui::IsMouseDown(0)) { if (dragKind_ == 5) engine_->transport().stop(); dragging_ = false; dragKind_ = 0; }
+    if (!ImGui::IsMouseDown(0)) {
+      if (dragKind_ == 5) engine_->transport().stop();
+      if (trimVariantDrag_ && trimPreview_ >= 0) trimClipEdge(selTrack_, selClip_, dragKind_ == 2, trimPreview_);   // Time and Loop trim apply when the mouse is let go
+      trimVariantDrag_ = false; trimPreview_ = -1;
+      dragging_ = false; dragKind_ = 0;
+    }
     else if (dragKind_ == 5) engine_->transport().locate(xToFrame(mouse.x));
     else if (dragKind_ == 6) {
       session::Track* t = session_->track(selTrack_);
@@ -943,6 +963,12 @@ void App::drawEdit() {
     else if (dragKind_ == 4) {
       const std::int64_t f = snap(xToFrame(mouse.x));
       selStart_ = std::min(dragOrigin_, f); selEnd_ = std::max(dragOrigin_, f);
+    } else if (trimVariantDrag_ && (dragKind_ == 2 || dragKind_ == 3)) {
+      trimPreview_ = std::max<std::int64_t>(0, snap(xToFrame(mouse.x)));   // the clip changes on release; a ghost outline shows where the edge will land
+      const float gx = frameToX(trimPreview_);
+      const float gy = lanesTop + static_cast<float>(slotOf(0)) * laneH;
+      (void)gy;
+      dl->AddLine(ImVec2(gx, lanesTop), ImVec2(gx, areaBottom), st::rgba(1.f, 0.85f, 0.2f, 0.9f), 2.f);
     } else if (dragKind_ >= 1 && dragKind_ <= 3) {
       session::Track* t = session_->track(selTrack_);
       if (t) {

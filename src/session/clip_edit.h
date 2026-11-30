@@ -56,6 +56,50 @@ inline std::vector<Clip> removeRange(int& nextClipId, std::vector<Clip> list, st
 }
 
 
+// Loop trim: drag a clip's end (or start) past its own edge and its content repeats to fill the space. `orig` is changed in place (fades move to the
+// outermost pieces) and the repeats come back in `extra` without ids. Returns false when the new edge is not beyond the old one (that is an
+// ordinary trim) or the clip is empty. At most `maxCopies` repeats are made.
+inline bool loopTrim(Clip& orig, bool startEdge, std::int64_t newPos, std::vector<Clip>& extra, int maxCopies = 512) {
+  extra.clear();
+  const std::int64_t len = orig.length;
+  if (len <= 0) return false;
+  const std::int64_t s0 = orig.start, e0 = orig.start + len;
+  const std::int64_t gain = startEdge ? s0 - newPos : newPos - e0;
+  if (gain <= 0) return false;
+  std::int64_t remaining = std::min<std::int64_t>(gain, static_cast<std::int64_t>(maxCopies) * len);
+  const std::int64_t origFadeIn = orig.fadeIn, origFadeOut = orig.fadeOut;
+  if (!startEdge) {
+    orig.fadeOut = 0;
+    std::int64_t at = e0;
+    while (remaining > 0) {
+      Clip n = orig; n.id = 0; n.fadeIn = 0; n.fadeOut = 0;
+      n.start = at; n.length = std::min(len, remaining);
+      if (n.length < len) { n.gainEnv = AutomationLane(); for (const auto& p : orig.gainEnv.points()) if (p.frame < n.length) n.gainEnv.add(p.frame, p.value); }
+      at += n.length; remaining -= n.length;
+      extra.push_back(std::move(n));
+    }
+    extra.back().fadeOut = std::min(origFadeOut, extra.back().length / 2);
+  } else {
+    orig.fadeIn = 0;
+    std::int64_t at = s0;
+    while (remaining > 0) {   // going left: a partial first piece plays the end of the content
+      const std::int64_t piece = std::min(len, remaining);
+      Clip n = orig; n.id = 0; n.fadeIn = 0; n.fadeOut = 0;
+      n.start = at - piece; n.length = piece; n.offset = orig.offset + (len - piece);
+      if (piece < len) {   // the gain line is cut to the part that plays
+        AutomationLane env; float held = 0.f; bool have = false; const std::int64_t shift = len - piece;
+        for (const auto& p : orig.gainEnv.points()) { if (p.frame <= shift) { held = p.value; have = true; } else env.add(p.frame - shift, p.value); }
+        if (have) env.add(0, held);
+        n.gainEnv = std::move(env);
+      }
+      at -= piece; remaining -= piece;
+      extra.push_back(std::move(n));
+    }
+    extra.back().fadeIn = std::min(origFadeIn, extra.back().length / 2);
+  }
+  return true;
+}
+
 // Time operations: open a gap of `len` frames at `at`. A clip that straddles `at` is split; locked clips move with everything else.
 inline std::vector<Clip> insertTimeInList(int& nextClipId, std::vector<Clip> list, std::int64_t at, std::int64_t len) {
   std::vector<Clip> out;
