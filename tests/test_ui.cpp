@@ -677,7 +677,7 @@ int main() {
     for (std::size_t i = 0; i < 48000; ++i) { buf->channel(0)[i] = buf->channel(1)[i] = 0.3f * std::sin(0.06f * static_cast<float>(i)); }
     session::Clip proto; proto.audio = buf; proto.start = 10000; proto.length = 48000; proto.name = "tone";
     const int id = s.addClip(t, proto);
-    auto get = [&](int cid) { for (const auto& k : s.track(t)->source->playlist()) if (k.id == cid) return k; return session::Clip{}; };
+    auto get = [&](int cid) { for (const auto& k : s.track(t)->source->playlist()) if (k.id == cid) return k; session::Clip none; return none; };
     CHECK(app.trimMode() == TrimMode::Standard);
     CHECK(app.trimClipEdge(t, id, false, 10000 + 24000) && get(id).length == 24000 && get(id).start == 10000);   // standard: shorter, same audio
     CHECK(app.trimClipEdge(t, id, false, 10000 + 48000) && get(id).length == 48000);                            // and back out to the end of the file
