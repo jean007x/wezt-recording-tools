@@ -66,6 +66,8 @@ struct Bus {
   Graph::NodeId node = 0;
   Strip* strip = nullptr;
   BusId output = kMaster;  // buses other than the master feed another bus
+  bool folder = false;     // a Routing Folder: this bus is the folder's internal mix; its members are what is routed to it
+  bool folderOpen = true;  // shown open in the timeline (closed: the member tracks are folded away)
 };
 
 // A VCA master: moves the level of its member tracks without passing audio itself. The VCA's gain
@@ -109,6 +111,19 @@ class Session {
   bool removeBus(BusId b);
   bool setTrackOutput(TrackId t, BusId b);
   bool setBusOutput(BusId b, BusId target);  // false if it would make a loop
+  // ---- Routing Folders: a folder is a bus with its own fader, mute and inserts-free summing; its members are the tracks (and folders)
+  // whose output is that bus, so the routing is the membership. A track is in one folder at most (its output); folders can nest.
+  BusId createFolder(const std::string& name, const std::vector<TrackId>& members);   // -1 when no member is a live track
+  bool isFolder(BusId b) const;
+  bool dissolveFolder(BusId b);                          // members go to the folder's own output; the folder bus is removed
+  bool addToFolder(TrackId t, BusId folder);             // routes the track into the folder
+  bool removeFromFolder(TrackId t);                      // back to the master
+  bool setFolderOpen(BusId folder, bool open);
+  BusId folderOf(TrackId t) const;                       // -1 when the track is not in a folder
+  std::vector<TrackId> folderTracks(BusId folder) const; // direct members, in track order
+  std::vector<BusId> folderChildren(BusId folder) const; // folders nested directly inside
+  std::vector<BusId> folderIds() const;
+  bool trackFolded(TrackId t) const;                     // true when any folder above the track is closed
   Track* track(TrackId t);
   Bus* bus(BusId b);
   std::size_t trackCount() const;            // live tracks

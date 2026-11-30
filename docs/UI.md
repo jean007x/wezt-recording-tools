@@ -159,3 +159,4 @@ device clock).
 Playback goes through the system's default output; with no audio backend (e.g. Linux builds) the intro is silent.
 MP3 decoding uses minimp3 (CC0, `third_party/minimp3`). Other formats (OGG, FLAC, AAC) are not read.
 - **Mixer meters:** the Meters box at the top of the Mix window picks Peak, VU or K-20 / K-14 / K-12 (and for VU, where 0 VU sits). VU and K meters show a white line at 0, with a peak line on the K scales, and the reading beside the fader value.
+- **Routing Folders:** the FOLDERS button (or Extensions > Routing Folders) opens a window to tick tracks and make a folder, then set its fader and mute, add or remove the selected track, open or close it, or dissolve it. A closed folder folds its tracks out of the timeline. Every track header also carries a small two-channel meter on its right edge that follows the Meters choice in the Mix window (peak, VU, K-20, K-14, K-12).

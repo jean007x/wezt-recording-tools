@@ -851,6 +851,70 @@ static void testProcessClip() {
   CHECK(!s.processClip(t, 9999, "x", [](AudioBuffer&, double, std::string*) { return true; }, &err));
 }
 
+static void testRoutingFolders() {
+  const std::string dir = (fs::temp_directory_path() / "wezt_folders").string();
+  fs::remove_all(dir);
+  fs::create_directories(dir);
+  Session s(48000, 2, 128);
+  s.setRecordFolder(dir + "/audio");
+  const auto a = s.addTrack("A", true, {0}), b = s.addTrack("B", true, {0}), c = s.addTrack("C", true, {0});
+  for (auto t : {a, b, c}) s.addClip(t, clipOf(mono(4000, 0.2f), 0));
+  auto peakOf = [&]() { const auto r = s.bounce(dir + "/mix.wav", 0, 4000); CHECK(r.ok); return r.peak; };
+  const float before = peakOf();                          // three 0.2 tracks, centred mono: all add up
+  CHECK(s.folderIds().empty() && s.folderOf(a) == -1 && !s.isFolder(0) && !s.isFolder(99));
+  CHECK(s.createFolder("Drums", {}) == -1 && s.createFolder("Drums", {42, 43}) == -1);   // no live member: no folder
+  const BusId f = s.createFolder("Drums", {a, b, a});     // a duplicate member counts once
+  CHECK(f > 0 && s.isFolder(f) && s.bus(f)->name == "Drums" && s.bus(f)->folderOpen);
+  CHECK(s.folderOf(a) == f && s.folderOf(b) == f && s.folderOf(c) == -1);
+  CHECK(s.folderTracks(f) == (std::vector<TrackId>{a, b}));
+  NEAR(peakOf(), before, 1e-4);                           // routing through the folder changes nothing at unity
+  s.bus(f)->strip->setGainDb(-6.0206f);                   // the folder fader moves only its members
+  const float quarter = peakOf();
+  NEAR(quarter, before * (2.0 * 0.5 + 1.0) / 3.0, 1e-3);  // members halved, C untouched
+  s.bus(f)->strip->setMute(true);
+  NEAR(peakOf(), before / 3.0, 1e-3);                     // muting the folder silences A and B only
+  s.bus(f)->strip->setMute(false);
+  // membership: add C, remove A
+  CHECK(s.addToFolder(c, f) && s.folderOf(c) == f && !s.addToFolder(c, 0) && !s.addToFolder(c, 99));
+  CHECK(s.removeFromFolder(a) && s.folderOf(a) == -1 && !s.removeFromFolder(a) && s.track(a)->output == kMaster);
+  CHECK(s.folderTracks(f) == (std::vector<TrackId>{b, c}));
+  // folding
+  CHECK(!s.trackFolded(b) && s.setFolderOpen(f, false) && s.trackFolded(b) && s.trackFolded(c) && !s.trackFolded(a));
+  CHECK(!s.setFolderOpen(0, false) && !s.setFolderOpen(77, true));
+  // nesting: a folder inside a folder; closing the outer one folds the inner one's tracks too
+  const BusId outer = s.createFolder("All", {a});
+  CHECK(outer > 0 && s.setBusOutput(f, outer) && s.folderChildren(outer) == (std::vector<BusId>{f}));
+  CHECK(s.setFolderOpen(f, true) && !s.trackFolded(b) && s.setFolderOpen(outer, false) && s.trackFolded(b) && s.trackFolded(a));
+  CHECK(!s.setBusOutput(outer, f));                       // a loop is refused
+  s.setFolderOpen(outer, true);
+  // save and load keeps the folders, their state and the routing
+  s.setFolderOpen(f, false);
+  const std::string path = dir + "/f.wezt";
+  std::string err;
+  CHECK(s.save(path, &err));
+  auto back = Session::load(path, {}, &err);
+  CHECK(back != nullptr);
+  if (back) {
+    CHECK(back->folderIds().size() == 2);
+    const auto ids = back->trackIds();
+    CHECK(ids.size() == 3);
+    const BusId fo = back->folderOf(ids[1]);
+    CHECK(fo > 0 && back->bus(fo)->name == "Drums" && !back->bus(fo)->folderOpen && back->folderOf(ids[2]) == fo);
+    CHECK(back->bus(back->folderOf(ids[0]))->name == "All" && back->bus(fo)->output == back->folderOf(ids[0]));
+  }
+  // dissolving: members go to the folder's own output, and the sound is unchanged
+  s.setFolderOpen(f, true);
+  s.bus(f)->strip->setGainDb(0.f);
+  const float whole = peakOf();
+  CHECK(s.dissolveFolder(f) && !s.isFolder(f) && s.bus(f) == nullptr && s.track(b)->output == outer && s.track(c)->output == outer);
+  NEAR(peakOf(), whole, 1e-4);
+  CHECK(!s.dissolveFolder(f) && !s.dissolveFolder(0) && s.dissolveFolder(outer) && s.track(a)->output == kMaster && s.track(b)->output == kMaster);
+  // removing a track or a folder bus directly leaves nothing dangling
+  const BusId g = s.createFolder("G", {a});
+  CHECK(s.removeTrack(a) && s.folderTracks(g).empty() && s.removeBus(g) && s.folderIds().empty());
+  fs::remove_all(dir);
+}
+
 static void testConsolidateAndRenderTrack() {
   Session s(48000, 2, 128);
   const std::string dir = (fs::temp_directory_path() / "wezt_consolidate").string();
@@ -897,6 +961,7 @@ static void testConsolidateAndRenderTrack() {
 }
 
 int main() {
+  testRoutingFolders();
   testHalfSpeedPlayback();
   testLoopRecording();
   testConsolidateAndRenderTrack();

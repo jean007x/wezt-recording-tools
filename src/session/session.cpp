@@ -315,6 +315,57 @@ bool Session::setBusOutput(BusId id, BusId target) {
   return true;
 }
 
+// ---- Routing Folders ----
+BusId Session::createFolder(const std::string& name, const std::vector<TrackId>& members) {
+  std::vector<TrackId> ok;
+  for (TrackId t : members) if (track(t) && std::find(ok.begin(), ok.end(), t) == ok.end()) ok.push_back(t);
+  if (ok.empty()) return -1;
+  const BusId b = addBus(name.empty() ? "Folder" : name);
+  buses_[static_cast<std::size_t>(b)]->folder = true;
+  for (TrackId t : ok) setTrackOutput(t, b);
+  return b;
+}
+bool Session::isFolder(BusId b) const { return b > 0 && static_cast<std::size_t>(b) < buses_.size() && buses_[static_cast<std::size_t>(b)] && buses_[static_cast<std::size_t>(b)]->folder; }
+bool Session::dissolveFolder(BusId b) {
+  if (!isFolder(b)) return false;
+  const BusId parent = buses_[static_cast<std::size_t>(b)]->output;
+  for (auto& t : tracks_) if (t && t->output == b) t->output = parent;
+  for (auto& o : buses_) if (o && o->output == b) o->output = parent;
+  return removeBus(b);   // removeBus sends anything still pointing here to the master and rewires
+}
+bool Session::addToFolder(TrackId t, BusId f) { return isFolder(f) && setTrackOutput(t, f); }
+bool Session::removeFromFolder(TrackId t) { return track(t) && isFolder(track(t)->output) && setTrackOutput(t, kMaster); }
+bool Session::setFolderOpen(BusId f, bool open) { if (!isFolder(f)) return false; buses_[static_cast<std::size_t>(f)]->folderOpen = open; return true; }
+BusId Session::folderOf(TrackId t) const {
+  if (t < 0 || static_cast<std::size_t>(t) >= tracks_.size() || !tracks_[static_cast<std::size_t>(t)]) return -1;
+  const BusId o = tracks_[static_cast<std::size_t>(t)]->output;
+  return isFolder(o) ? o : -1;
+}
+std::vector<TrackId> Session::folderTracks(BusId f) const {
+  std::vector<TrackId> v;
+  for (std::size_t i = 0; i < tracks_.size(); ++i) if (tracks_[i] && tracks_[i]->output == f) v.push_back(static_cast<TrackId>(i));
+  return v;
+}
+std::vector<BusId> Session::folderChildren(BusId f) const {
+  std::vector<BusId> v;
+  for (std::size_t i = 1; i < buses_.size(); ++i) if (buses_[i] && buses_[i]->folder && buses_[i]->output == f) v.push_back(static_cast<BusId>(i));
+  return v;
+}
+std::vector<BusId> Session::folderIds() const {
+  std::vector<BusId> v;
+  for (std::size_t i = 1; i < buses_.size(); ++i) if (buses_[i] && buses_[i]->folder) v.push_back(static_cast<BusId>(i));
+  return v;
+}
+bool Session::trackFolded(TrackId t) const {
+  BusId f = folderOf(t);
+  for (int guard = 0; f > 0 && guard < 64; ++guard) {
+    const Bus* b = buses_[static_cast<std::size_t>(f)].get();
+    if (!b->folderOpen) return true;
+    f = isFolder(b->output) ? b->output : -1;
+  }
+  return false;
+}
+
 // ============================== wiring ==============================
 
 void Session::unlinkAll() {
@@ -875,6 +926,7 @@ bool Session::save(const std::string& path, std::string* error) {
     if (!b) continue;
     stripLine(i == 0 ? "master" : "bus", b->name, *b->strip);
     if (i) o << " out=" << busNum[b->output];
+    if (i && b->folder) o << " folder=1 open=" << (b->folderOpen ? 1 : 0);
     o << "\n";
     lane("vol", b->strip->volumeLane()); lane("pan", b->strip->panLane()); lane("mute", b->strip->muteLane());
   }
@@ -1016,6 +1068,7 @@ std::unique_ptr<Session> Session::load(const std::string& path, const InsertFact
       busIds.push_back(b);
       applyStrip(*s->buses_[static_cast<std::size_t>(b)]->strip, l.kv);
       busOut.emplace_back(b, static_cast<int>(num(l.kv, "out", 0)));
+      if (num(l.kv, "folder", 0) != 0) { s->buses_[static_cast<std::size_t>(b)]->folder = true; s->buses_[static_cast<std::size_t>(b)]->folderOpen = num(l.kv, "open", 1) != 0; }
       Strip& st = *s->buses_[static_cast<std::size_t>(b)]->strip;
       currentLaneOwner[0] = &st.volumeLane(); currentLaneOwner[1] = &st.panLane(); currentLaneOwner[2] = &st.muteLane();
     } else if (l.kind == "track") {

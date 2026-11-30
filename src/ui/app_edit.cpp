@@ -485,6 +485,8 @@ void App::drawBottomTabs() {
   if (st::chip("IMMERSIVE", showImmersive_, blue, ImVec2(92, 22))) showImmersive_ = !showImmersive_;
   ImGui::SameLine(0, 2);
   if (st::chip("CLIP FX", showClipFx_, blue, ImVec2(80, 22))) showClipFx_ = !showClipFx_;
+  ImGui::SameLine(0, 2);
+  if (st::chip("FOLDERS", extensionOpen("folders"), blue, ImVec2(80, 22))) openExtension("folders", !extensionOpen("folders"));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -553,7 +555,7 @@ void App::drawEdit() {
       const bool small = trackLevel_ == 0;
       // name (white box, as a dark-on-light field)
       ImGui::SetCursorPos(ImVec2(14, 4));
-      ImGui::SetNextItemWidth(small ? 112.f : W - 24.f);
+      ImGui::SetNextItemWidth(small ? 112.f : W - 38.f);
       ImGui::PushStyleColor(ImGuiCol_FrameBg, col(0.94f, 0.95f, 0.97f));
       ImGui::PushStyleColor(ImGuiCol_Text, col(0.05f, 0.06f, 0.08f));
       ImGui::InputText("##name", &t->name);
@@ -623,14 +625,18 @@ void App::drawEdit() {
       ImGui::SetNextItemWidth(small ? 62.f : 56.f);
       if (ImGui::DragInt("##pan", &pan, 0.5f, -100, 100, "pan %d")) t->strip->setPan(static_cast<float>(pan) / 100.f);
       ImGui::EndGroup();
-      if (trackLevel_ == 2) {   // large: a level strip along the bottom
-        const auto it = levels_.find(t->strip);
-        const float lv = it != levels_.end() ? std::max(it->second[0], it->second[1]) : 0.f;
-        const float dbv = lv > 1e-5f ? 20.f * std::log10(lv) : -100.f;
-        const float f = std::clamp((dbv + 60.f) / 66.f, 0.f, 1.f);
-        const ImVec2 b0(hp.x + 14.f, hp.y + laneH - 20.f), b1(hp.x + W - 10.f, hp.y + laneH - 10.f);
-        hd->AddRectFilled(b0, b1, col(0.03f, 0.03f, 0.04f), 2.f);
-        hd->AddRectFilled(b0, ImVec2(b0.x + (b1.x - b0.x) * f, b1.y), dbv > -3.f ? col(0.95f, 0.25f, 0.2f) : dbv > -12.f ? col(0.95f, 0.8f, 0.2f) : col(0.2f, 0.9f, 0.4f), 2.f);
+      {   // a small meter on the right edge of every track header, in the mixer's meter mode (peak, VU or K-System)
+        const ImVec2 mp(hp.x + W - 17.f, hp.y + 4.f);
+        const ImVec2 ms(6.f, std::max(20.f, laneH - 10.f));
+        if (meterMode() == MeterMode::Peak) {
+          const auto it = levels_.find(t->strip);
+          for (int ch = 0; ch < 2; ++ch) st::ledMeter(hd, ImVec2(mp.x + 8.f * static_cast<float>(ch), mp.y), ms, it != levels_.end() ? it->second[static_cast<std::size_t>(ch)] : 0.f, t->strip->meter().clipped());
+        } else {
+          const bool vu = meterMode() == MeterMode::Vu;
+          const int kType = meterMode() == MeterMode::K20 ? 20 : meterMode() == MeterMode::K14 ? 14 : 12;
+          for (std::size_t ch = 0; ch < 2; ++ch)
+            st::scaleMeter(hd, ImVec2(mp.x + 8.f * static_cast<float>(ch), mp.y), ms, meterReading(t->strip, ch), vu ? -21.f : t->strip->levels().peakK(ch, kType), vu ? -20.f : -30.f, vu ? 3.f : 12.f, !vu);
+        }
       }
       if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(0)) selTrack_ = id;
     }

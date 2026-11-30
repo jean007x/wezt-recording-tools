@@ -6,6 +6,7 @@
 #include <fstream>
 
 #include <imgui.h>
+#include <misc/cpp/imgui_stdlib.h>
 
 #include "io/audio_file.h"
 #include "io/http_fetch.h"
@@ -30,6 +31,7 @@ void App::registerBuiltInExtensions() {
   registerExtension({"stems", "Stem Separator", "Splits a clip into up to six stems (Vocals, Drums, Bass, Guitar, Keys, Other), or four, on this computer.", [](App& a) { a.drawStemSeparator(); }});
   registerExtension({"headfit", "Wezt HeadFit", "Headphone monitoring fitted to your head: width, far-ear shadow, ear-notch height cue, headphone tilt.", [](App& a) { a.drawHeadFit(); }});
   registerExtension({"partners", "Partner Libraries", "Splice, Soundly, Pro Sound Effects and your own folders; online search of Freesound and Openverse.", [](App& a) { a.drawPartners(); }});
+  registerExtension({"folders", "Routing Folders", "Fold tracks into a folder with its own fader and mute; the tracks are routed through it.", [](App& a) { a.drawRoutingFolders(); }});
   registerExtension({"library", "Sound Library", "Audio files from folders you choose: search, audition, put on a track.", [](App& a) { a.drawSoundLibrary(); }});
 }
 
@@ -551,6 +553,73 @@ void App::drawPartners() {
     const std::string to = (fs::path(session_->recordFolder()) / "credits.txt").string();
     setStatus(exportCredits(to) ? "Credits saved to " + to : "Could not save the credits");
   }
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// Routing Folders
+session::BusId App::createFolder(const std::string& name, const std::vector<TrackId>& members) {
+  session::BusId b = -1;
+  const bool was = deviceRunning_;
+  if (was) device_->stop();
+  b = session_->createFolder(name, members);
+  if (was) { std::string e; device_->start(&e); }
+  setStatus(b >= 0 ? "Folder \"" + name + "\" made with " + std::to_string(session_->folderTracks(b).size()) + " tracks" : "Pick at least one track for the folder");
+  return b;
+}
+
+bool App::dissolveFolder(session::BusId f) {
+  const bool was = deviceRunning_;
+  if (was) device_->stop();
+  const bool ok = session_->dissolveFolder(f);
+  if (was) { std::string e; device_->start(&e); }
+  setStatus(ok ? "Folder dissolved: its tracks go to the folder's own output" : "That is not a folder");
+  return ok;
+}
+
+void App::drawRoutingFolders() {
+  const auto ids = session_->trackIds();
+  ImGui::TextDisabled("Tick tracks, name the folder, make it. A track is in one folder; folders can nest (use the Out box of a folder in the Mix window).");
+  if (ImGui::BeginChild("##folderpick", ImVec2(0, 100), true)) {
+    for (TrackId id : ids) {
+      const session::Track* t = session_->track(id);
+      bool on = folderPick_.count(id) != 0;
+      if (ImGui::Checkbox((t->name + "##pick" + std::to_string(id)).c_str(), &on)) { if (on) folderPick_.insert(id); else folderPick_.erase(id); }
+    }
+  }
+  ImGui::EndChild();
+  ImGui::SetNextItemWidth(160);
+  ImGui::InputText("##foldername", folderName_, sizeof folderName_);
+  ImGui::SameLine();
+  if (ImGui::Button("Make folder from ticked tracks")) { createFolder(folderName_, std::vector<TrackId>(folderPick_.begin(), folderPick_.end())); folderPick_.clear(); }
+  ImGui::Separator();
+  for (session::BusId f : session_->folderIds()) {
+    session::Bus* b = session_->bus(f);
+    if (!b) continue;
+    ImGui::PushID(f);
+    bool open = b->folderOpen;
+    if (ImGui::Checkbox("##open", &open)) session_->setFolderOpen(f, open);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(130);
+    ImGui::InputText("##nm", &b->name);
+    ImGui::SameLine();
+    float db = b->strip->gainDb();
+    ImGui::SetNextItemWidth(90);
+    if (ImGui::DragFloat("##fader", &db, 0.1f, -60.f, 12.f, "%.1f dB")) b->strip->setGainDb(db);
+    ImGui::SameLine();
+    if (ImGui::SmallButton(b->strip->muted() ? "Unmute" : "Mute")) b->strip->setMute(!b->strip->muted());
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Add selected")) { if (session_->addToFolder(selTrack_, f)) setStatus("Track added to the folder"); }
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Remove selected")) { if (session_->folderOf(selTrack_) == f) session_->removeFromFolder(selTrack_); }
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Dissolve")) { dissolveFolder(f); ImGui::PopID(); break; }
+    std::string members;
+    for (TrackId t : session_->folderTracks(f)) members += (members.empty() ? "" : ", ") + session_->track(t)->name;
+    ImGui::TextDisabled("  %s%s", members.empty() ? "(empty)" : members.c_str(), open ? "" : "   [closed: folded away in the timeline]");
+    ImGui::PopID();
+  }
+  if (session_->folderIds().empty()) ImGui::TextDisabled("No folders yet.");
 }
 
 }  // namespace wezt::ui

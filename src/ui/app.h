@@ -117,6 +117,7 @@ class App {
   MainView view() const { return view_; }
   session::TrackId selectedTrack() const { return selTrack_; }
   void selectTrack(session::TrackId t) { selTrack_ = t; }
+  void setTrackLevel(int level) { trackLevel_ = std::clamp(level, 0, 2); }   // track height: 0 small, 1 medium, 2 large
   // Clip selection (for the edit commands)
   void selectClip(session::TrackId t, int clipId) { selTrack_ = t; selClip_ = clipId; }
   void setRange(std::int64_t a, std::int64_t b) { selStart_ = a; selEnd_ = b; }
@@ -205,6 +206,10 @@ class App {
   bool freezeTrack(session::TrackId t);
   bool unfreezeTrack(session::TrackId t);
   bool isFrozen(session::TrackId t) const { return frozen_.count(t) != 0; }
+  // ---- Routing Folders (Extensions > Routing Folders, or the FOLDERS button): a folder is a bus; its members are routed to it, it has its own
+  // fader and mute, and a closed folder folds its tracks out of the timeline.
+  session::BusId createFolder(const std::string& name, const std::vector<session::TrackId>& members);   // -1 when nothing was added
+  bool dissolveFolder(session::BusId folder);
   // ---- Mixer meters: peak (default), VU, or K-System K-20 / K-14 / K-12 (see dsp/meters.h). Remembered between runs.
   enum class MeterMode { Peak = 0, Vu = 1, K20 = 2, K14 = 3, K12 = 4 };
   MeterMode meterMode() const { return static_cast<MeterMode>(prefs_.meterMode); }
@@ -248,7 +253,7 @@ class App {
   void setTrackHidden(session::TrackId t, bool hidden) { if (hidden) hidden_.insert(t); else hidden_.erase(t); }
   bool trackPinned(session::TrackId t) const { return pinned_.count(t) != 0; }
   void togglePinned(session::TrackId t) { if (!pinned_.erase(t)) pinned_.insert(t); }
-  bool trackHidden(session::TrackId t) const { return hidden_.count(t) != 0; }
+  bool trackHidden(session::TrackId t) const { return hidden_.count(t) != 0 || session_->trackFolded(t); }   // hidden by the user, or folded away in a closed Routing Folder
   void nudgeSelectedClip(int direction);              // by the nudge value in the toolbar
   void storeZoomPreset(int slot);                     // 0..4
   bool recallZoomPreset(int slot);
@@ -389,6 +394,7 @@ class App {
   void drawTimeOpsWindow();
   void drawExtensions();
   void drawHeadFit();
+  void drawRoutingFolders();
   void drawPartners();
   void onlinePoll();
   void connectorLoad();
@@ -402,6 +408,7 @@ class App {
   struct OnlineResult { int kind = 0; bool ok = false; std::string message; std::vector<library::SoundHit> hits; library::SoundHit hit; AudioBuffer audio; };   // kind 1 search, 2 place
   std::future<OnlineResult> onlineFuture_; std::vector<library::SoundHit> onlineHits_; std::string onlineMessage_; session::TrackId onlineTrack_ = -1; std::int64_t onlineAt_ = 0;
   char partnerQuery_[128] = ""; char partnerKey_[96] = ""; char partnerFolder_[512] = "";
+  std::set<session::TrackId> folderPick_; char folderName_[48] = "Folder";
   immersive::HeadphoneMonitor headMonitor_; bool headphoneOn_ = false; double headFitMatchMs_ = 0.5; char headFitCirc_[16] = "570"; char headFitName_[64] = "";
   std::vector<Extension> extensions_; std::set<std::string> openExtensions_;
   StemState stemState_ = StemState::Idle; std::string stemMessage_; music::StemSet stemSet_; std::int64_t stemStart_ = 0; std::string stemName_;

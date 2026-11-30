@@ -667,6 +667,31 @@ int main() {
     CHECK(found == 3);
     std::filesystem::remove(path);
   }
+  {  // Routing Folders in the app: make, fold (the tracks leave the timeline), draw, dissolve; track-header meters in every mode
+    App app;
+    frames(app);
+    auto& s = app.session();
+    app.execute(Command::AddTrack); const auto a = app.selectedTrack();
+    app.execute(Command::AddTrack); const auto b = app.selectedTrack();
+    app.execute(Command::AddTrack); const auto c = app.selectedTrack();
+    CHECK(app.createFolder("Strings", {}) == -1);
+    const auto f = app.createFolder("Strings", {a, b});
+    CHECK(f > 0 && s.folderOf(a) == f && s.folderOf(b) == f && s.folderOf(c) == -1);
+    CHECK(!app.trackHidden(a));
+    s.setFolderOpen(f, false);
+    CHECK(app.trackHidden(a) && app.trackHidden(b) && !app.trackHidden(c));
+    app.openExtension("folders");
+    for (auto lvl : {0, 1, 2}) { app.setTrackLevel(lvl); frames(app, 2); }
+    for (auto m : {App::MeterMode::Peak, App::MeterMode::Vu, App::MeterMode::K20, App::MeterMode::K14, App::MeterMode::K12}) { app.setMeterMode(m); app.setView(MainView::Edit); frames(app, 2); }
+    app.setMeterMode(App::MeterMode::Peak);
+    s.setFolderOpen(f, true);
+    CHECK(!app.trackHidden(a));
+    app.selectTrack(c);
+    CHECK(s.addToFolder(c, f) && s.folderTracks(f).size() == 3);
+    frames(app, 2);
+    CHECK(app.dissolveFolder(f) && !s.isFolder(f) && s.folderOf(a) == -1 && !app.dissolveFolder(f));
+    app.openExtension("folders", false);
+  }
   {  // Offline effects with settings: Stereo Width at 0 % makes a left-only clip identical in both channels
     App app;
     frames(app);
