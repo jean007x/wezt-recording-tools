@@ -39,6 +39,7 @@
 #include "dsp/elastic.h"
 #include "immersive/headfit.h"
 #include "library/connectors.h"
+#include "io/interchange.h"
 #include "library/workspace.h"
 #include "util/prefs.h"
 
@@ -201,6 +202,14 @@ class App {
   const std::vector<std::string>& libraryFiles() const { return libraryFiles_; }
   bool libraryInsert(const std::string& path);   // on the selected track at the playhead
   void libraryScan();
+  // ---- Interchange: OpenTimelineIO (all tracks, sample accurate) and CMX3600 EDL (one track, frame accurate). Imports add new tracks; media is found
+  // by path, then by file name in the project audio folder, sound folders and partner folders; what is not found becomes an offline clip.
+  bool exportOtio(const std::string& path);
+  bool exportEdl(const std::string& path, session::TrackId track, int fps);
+  bool importOtio(const std::string& path);
+  bool importEdl(const std::string& path, int fps);
+  const std::vector<std::string>& interchangeWarnings() const { return interchangeWarnings_; }
+  const std::string& interchangeReport() const { return interchangeReport_; }
   // ---- Workspace: every audio file in your sound folders, the partner folders and this project's audio folder, with its length, sample rate and
   // channels, searchable ("kick len>1 stereo", "rate=48000"), sortable, previewable, and placeable on the selected track or on a new one.
   void workspaceScan();                                              // (re)reads the folders; the Workspace window does this when it is opened
@@ -428,6 +437,10 @@ class App {
   void drawStemSeparator();
   void drawSoundLibrary();
   void drawWorkspace();
+  void drawInterchange();
+  io::EditTrack editTrackOf(session::TrackId id) const;
+  std::string interchangeResolve(const std::string& file, const std::string& name) const;
+  bool interchangePlace(const io::EditTimeline& tl);
   void registerBuiltInExtensions();
   void stemStopPreview();
   void stemPoll();
@@ -441,6 +454,7 @@ class App {
   StemState stemState_ = StemState::Idle; std::string stemMessage_; music::StemSet stemSet_; std::int64_t stemStart_ = 0; std::string stemName_;
   struct StemResult { bool ok = false; std::string message; music::StemSet set; };
   std::future<StemResult> stemFuture_; int stemPreviewIdx_ = -1; session::TrackId stemPreviewTrack_ = -1; std::vector<session::TrackId> stemSoloAside_;
+  std::vector<std::string> interchangeWarnings_; std::string interchangeReport_, interchangePath_; int interchangeFps_ = 25;
   std::vector<library::WsEntry> workspace_; std::string wsQuery_; int wsSort_ = 0; bool wsAsc_ = true; std::string wsSelected_;
   std::vector<std::string> libraryDirs_, libraryFiles_; std::string libraryFilter_; std::string libraryPreviewTrackName_;
   void drawBrowserWindow();

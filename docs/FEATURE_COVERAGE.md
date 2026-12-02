@@ -73,7 +73,7 @@ the window on a real display, real audio hardware, a real MIDI keyboard, commerc
 | Project Browser | done (Ctrl+Alt+Shift+O: lists the .wezt sessions in a folder and three levels below, newest first, double-click to open) |
 | Workspace | built as Extensions > Workspace: one sortable table of every audio file in your sound folders, the partner folders and this project's audio folder, with length, sample rate, bit depth and channels read from WAV and AIFF headers (MP3 shows name and size only), a search that understands `kick len>2 rate=48000 stereo mono ch=2`, Preview on a throwaway track, Put on the selected track or a new one (double-click too), and how many clips of this project use each file. Not built: browsing whole drives or network volumes as a tree, tags and metadata search inside files, FLAC/Ogg headers, dragging files onto the timeline |
 | Video | not built |
-| AAF / OMF | not built |
+| AAF / OMF | not built (proprietary Avid/Microsoft containers). Built instead: **OpenTimelineIO (.otio) and CMX3600 EDL** import/export, which other editors and finishing tools read. OTIO is sample accurate and carries all tracks; EDL is one track, rounded to 24/25/30 fps frames, non-drop only. Carries positions, source ranges, file names, clip names; not fades, gain, effects or automation. Tested by round trips, foreign-style files, malformed input; never opened in another program. |
 
 ## Where we went further than the document
 
@@ -123,5 +123,5 @@ the window on a real display, real audio hardware, a real MIDI keyboard, commerc
 - **Real-world checks still missing:** the window on a real display, real audio hardware, a real MIDI keyboard, commercial (third-party) plug-ins, a real Claude Desktop session, and a real 32-bit helper.
 - **Packaging:** unsigned archives are built by `release.yml`; there are no installers, and no code signing or macOS notarization (those need certificates).
 - **From the reference document:** Routing Folders,
-  Speech-to-Text, Video, AAF/OMF,
+  Speech-to-Text, Video, native AAF/OMF,
   AU and VST2 loading, AAX/RTAS/TDM (not hostable).

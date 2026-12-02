@@ -30,6 +30,7 @@ add_library(wezt_core
   src/engine/engine.cpp
   src/io/wav.cpp
   src/io/http_fetch.cpp
+  src/io/interchange.cpp
   src/library/connectors.cpp
   src/library/workspace.cpp
   src/io/audio_file.cpp
@@ -303,6 +304,9 @@ endif()
 add_executable(wezt_workspace_test tests/test_workspace.cpp)
 target_link_libraries(wezt_workspace_test PRIVATE wezt_core)
 add_test(NAME wezt_workspace_test COMMAND wezt_workspace_test)
+add_executable(wezt_interchange_test tests/test_interchange.cpp)
+target_link_libraries(wezt_interchange_test PRIVATE wezt_core)
+add_test(NAME wezt_interchange_test COMMAND wezt_interchange_test)
 
 add_executable(wezt_immersive_test tests/test_immersive.cpp)
 target_link_libraries(wezt_immersive_test PRIVATE wezt_core)
@@ -332,7 +336,7 @@ if(WEZT_BUILD_UI)
     message(FATAL_ERROR "WEZT_IMGUI_DIR must point at a Dear ImGui checkout")
   endif()
   add_library(wezt_ui STATIC
-    src/ui/app.cpp src/ui/app_edit.cpp src/ui/app_mix.cpp src/ui/app_sampler.cpp src/ui/app_immersive.cpp src/ui/app_demo.cpp src/ui/app_assistant.cpp src/ui/app_clips.cpp src/ui/app_extensions.cpp src/ui/app_midi.cpp src/ui/app_voice.cpp src/ui/app_plugins.cpp src/ui/app_settings.cpp src/ui/intro.cpp src/ui/intro_gl.cpp src/ui/insert_factory.cpp
+    src/ui/app.cpp src/ui/app_edit.cpp src/ui/app_mix.cpp src/ui/app_sampler.cpp src/ui/app_immersive.cpp src/ui/app_demo.cpp src/ui/app_assistant.cpp src/ui/app_clips.cpp src/ui/app_extensions.cpp src/ui/app_interchange.cpp src/ui/app_midi.cpp src/ui/app_voice.cpp src/ui/app_plugins.cpp src/ui/app_settings.cpp src/ui/intro.cpp src/ui/intro_gl.cpp src/ui/insert_factory.cpp
     ${WEZT_IMGUI_DIR}/imgui.cpp ${WEZT_IMGUI_DIR}/imgui_draw.cpp ${WEZT_IMGUI_DIR}/imgui_tables.cpp ${WEZT_IMGUI_DIR}/imgui_widgets.cpp
     ${WEZT_IMGUI_DIR}/misc/cpp/imgui_stdlib.cpp)
   target_include_directories(wezt_ui PUBLIC src ${WEZT_IMGUI_DIR})

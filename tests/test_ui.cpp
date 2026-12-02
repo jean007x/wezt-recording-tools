@@ -780,6 +780,52 @@ int main() {
     app.openExtension("workspace", false);
     std::filesystem::remove_all(dir);
   }
+  {  // Interchange: OTIO and EDL export, then import into the same project; media found by name; missing media stays as an offline clip
+    App app;
+    frames(app);
+    auto& s = app.session();
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "wezt_ix_ui";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir / "media");
+    AudioBuffer b(1, 48000);
+    for (std::size_t i = 0; i < b.frames; ++i) b.channel(0)[i] = 0.2f * std::sin(0.03f * static_cast<float>(i));
+    const std::string wavPath = (dir / "media" / "tone.wav").string();
+    CHECK(io::writeWavFloat(wavPath, b, 48000));
+    app.execute(Command::AddTrack);
+    const auto t = app.selectedTrack();
+    const int c1 = s.addFileClip(t, wavPath, 24000);
+    CHECK(c1 >= 0);
+    { auto* tr = s.track(t); auto list = tr->source->playlist(); for (auto& c : list) { c.offset = 1000; c.length = 20000; c.name = "tone take"; } tr->source->setPlaylist(list); }
+    session::Clip gone; gone.file = (dir / "nowhere" / "lost.wav").string(); gone.name = "lost"; gone.start = 100000; gone.length = 5000;
+    s.addClip(t, gone);
+    const std::string otio = (dir / "x.otio").string(), edl = (dir / "x.edl").string();
+    CHECK(app.exportOtio(otio) && app.exportEdl(edl, t, 25));
+    const auto tracksBefore = s.trackCount();
+    CHECK(app.importOtio(otio));
+    CHECK(s.trackCount() > tracksBefore);
+    {  // the imported track holds the same clips: one resolved, one offline
+      const auto ids = s.trackIds();
+      const auto list = s.track(ids.back())->source->playlist();
+      CHECK(list.size() == 2);
+      int online = 0, offline = 0;
+      for (const auto& c : list) {
+        if (c.audio) { ++online; CHECK(c.start == 24000 && c.offset == 1000 && c.length == 20000 && c.name == "tone take"); }
+        else { ++offline; CHECK(c.start == 100000 && c.length == 5000 && c.name == "lost"); }
+      }
+      CHECK(online == 1 && offline == 1);
+    }
+    const auto before2 = s.trackCount();
+    CHECK(app.importEdl(edl, 25) && s.trackCount() == before2 + 1);
+    CHECK(!app.interchangeReport().empty());
+    CHECK(!app.importOtio((dir / "missing.otio").string()) && s.trackCount() == before2 + 1);
+    { std::ofstream(dir / "bad.otio") << "{not json"; }
+    CHECK(!app.importOtio((dir / "bad.otio").string()) && s.trackCount() == before2 + 1);
+    CHECK(!app.exportEdl(edl, 9999, 25));
+    app.openExtension("interchange");
+    frames(app, 3);
+    app.openExtension("interchange", false);
+    std::filesystem::remove_all(dir);
+  }
   {  // live stretch: while the end edge is dragged in Time mode the timeline shows the stretch; the clip itself changes on release
     App app;
     frames(app);
