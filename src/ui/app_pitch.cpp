@@ -26,7 +26,7 @@ int App::pitchEditorAnalyze() {
       buf.channel(0)[i] = s / static_cast<float>(c.audio->channels);
     }
     pitchNotes_ = music::detectPitchNotes(buf, session_->sampleRate());
-    pitchLen_ = buf.frames; pitchSel_ = -1;
+    pitchLen_ = buf.frames; pitchSel_ = -1; pitchAudio_ = buf;
     pitchWave_.assign(512, 0.f);                                         // a coarse waveform for the note view
     for (std::size_t i = 0; i < buf.frames; ++i) { float& w = pitchWave_[i * pitchWave_.size() / buf.frames]; w = std::max(w, std::fabs(buf.channel(0)[i])); }
     setStatus(pitchNotes_.empty() ? "No notes found: this works on one clear voice or instrument at a time" : "Found " + std::to_string(pitchNotes_.size()) + " notes");
@@ -50,6 +50,19 @@ void App::pitchEditorDrag(std::size_t i, double dSeconds, double dSemitones, boo
   n.shift = std::clamp(target - n.midi, -24.0, 24.0);
   const long long lo = -static_cast<long long>(n.start), hi = static_cast<long long>(pitchLen_) - static_cast<long long>(n.end);
   n.moveFrames = std::clamp(n.moveFrames + static_cast<long long>(std::llround(dSeconds * rate)), lo, std::max(lo, hi));
+}
+
+bool App::pitchEditorSplit(std::size_t i, long long atFrame) {
+  if (i >= pitchNotes_.size()) return false;
+  if (atFrame < 0) atFrame = static_cast<long long>((pitchNotes_[i].start + pitchNotes_[i].end) / 2);
+  if (!music::splitPitchNote(pitchNotes_, i, static_cast<std::size_t>(atFrame), pitchAudio_, session_->sampleRate())) { setStatus("The cut must be inside the note, not at its very edge"); return false; }
+  pitchSel_ = static_cast<int>(i);
+  return true;
+}
+bool App::pitchEditorMerge(std::size_t i) {
+  if (!music::mergePitchNotes(pitchNotes_, i, pitchAudio_, session_->sampleRate())) { setStatus("There is no next note to join"); return false; }
+  pitchSel_ = static_cast<int>(i);
+  return true;
 }
 
 void App::pitchEditorReset() { for (auto& n : pitchNotes_) { n.shift = 0; n.straighten = 0; n.gainDb = 0; n.moveFrames = 0; n.lengthRatio = 1.0; } }
@@ -82,6 +95,11 @@ void App::drawPitchEditor() {
   if (ImGui::Button("Snap to key")) pitchEditorSnap(root, minor, false, strength);
   ImGui::SameLine(); if (ImGui::Button("Snap to semitones")) pitchEditorSnap(0, false, true, strength);
   ImGui::SameLine(); if (ImGui::Button("Reset")) pitchEditorReset();
+  ImGui::SameLine(); ImGui::BeginDisabled(pitchSel_ < 0);
+  if (ImGui::Button("Split note")) pitchEditorSplit(static_cast<std::size_t>(pitchSel_));
+  ImGui::SetItemTooltip("Cuts the selected note in half; select a note by clicking it in the view");
+  ImGui::SameLine(); if (ImGui::Button("Join with next")) pitchEditorMerge(static_cast<std::size_t>(pitchSel_));
+  ImGui::EndDisabled();
   ImGui::SameLine(); if (ImGui::Button("Apply")) pitchEditorApply();
   ImGui::EndDisabled();
   if (pitchNotes_.empty()) { ImGui::TextDisabled("No notes yet."); return; }

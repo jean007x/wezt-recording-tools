@@ -4,8 +4,8 @@
 //    written as rational times at the session's sample rate). Reads the files other tools write, at any rate.
 //  * CMX3600 EDL (.edl): the classic event list every editing and finishing system reads. Frame-accurate only (24, 25 or 30 fps, non-drop),
 //    so positions are rounded to the nearest frame, and it carries one track per list.
-// What travels: where each clip sits, which part of which file it plays, and its name. What does not: fades, clip gain, plug-ins, automation,
-// mixer settings (neither format has a place for them). Nothing here is AAF or OMF, which are closed Avid/Microsoft containers.
+// What travels: where each clip sits, which part of which file it plays, and its name. OTIO also carries clip gain and fades in the clip's
+// metadata, which only this program uses; EDL has no place for them. What does not travel: plug-ins, automation, mixer settings. Nothing here is AAF or OMF, which are closed Avid/Microsoft containers.
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -18,6 +18,8 @@ struct EditClip {
   std::int64_t offset = 0;           // first frame played from the media
   std::int64_t length = 0;
   std::int64_t mediaLength = 0;      // frames in the whole media file when known, else 0
+  double gainDb = 0;                 // clip gain and fades: OTIO only, kept in the clip's metadata ("wezt"); other tools ignore it, this program reads it back
+  std::int64_t fadeIn = 0, fadeOut = 0;   // frames at the timeline's rate
 };
 struct EditTrack { std::string name; std::vector<EditClip> clips; };
 struct EditTimeline {

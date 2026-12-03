@@ -40,6 +40,7 @@ io::EditTrack App::editTrackOf(TrackId id) const {
     io::EditClip e;
     e.name = c.name.empty() ? fs::path(c.file).stem().string() : c.name;
     e.file = c.file; e.start = c.start; e.offset = c.offset; e.length = c.length;
+    e.gainDb = c.gainDb; e.fadeIn = c.fadeIn; e.fadeOut = c.fadeOut;
     e.mediaLength = c.audio ? static_cast<std::int64_t>(c.audio->frames) : 0;
     et.clips.push_back(std::move(e));
   }
@@ -127,12 +128,13 @@ void App::placeTimeline(const io::EditTimeline& tl, std::vector<TrackId>& made, 
           c.length = std::clamp<std::int64_t>(ec.length, 1, std::max<std::int64_t>(1, media - c.offset));
           c.start = std::max<std::int64_t>(0, ec.start);
           if (!ec.name.empty()) c.name = ec.name;
+          c.gainDb = static_cast<float>(ec.gainDb); c.fadeIn = std::min(ec.fadeIn, c.length / 2); c.fadeOut = std::min(ec.fadeOut, c.length / 2);
         }
         t->source->setPlaylist(std::move(list));
       } else {                                                  // file not found (or not a WAV): an offline clip keeps the place and the name
         session::Clip c;
         c.file = ec.file; c.name = ec.name; c.start = std::max<std::int64_t>(0, ec.start); c.offset = std::max<std::int64_t>(0, ec.offset); c.length = std::max<std::int64_t>(1, ec.length);
-        c.muted = false;
+        c.muted = false; c.gainDb = static_cast<float>(ec.gainDb); c.fadeIn = std::min(ec.fadeIn, c.length / 2); c.fadeOut = std::min(ec.fadeOut, c.length / 2);
         session_->addClip(id, std::move(c));
         ++offline;
       }
@@ -165,7 +167,7 @@ bool App::importEdl(const std::string& path, int fps) {
 }
 
 void App::drawInterchange() {
-  ImGui::TextWrapped("Exchange the arrangement with other editors: OpenTimelineIO (.otio) keeps every track at sample accuracy; an EDL (CMX3600) holds one track, rounded to frames. Positions, source ranges, file names and clip names travel; fades, gain and effects do not.");
+  ImGui::TextWrapped("Exchange the arrangement with other editors: OpenTimelineIO (.otio) keeps every track at sample accuracy; an EDL (CMX3600) holds one track, rounded to frames. Positions, source ranges, file names and clip names travel; OTIO also keeps clip gain and fades (other programs ignore those). Effects do not travel.");
   ImGui::InputText("File", &interchangePath_);
   static const int rates[] = {24, 25, 30};
   int ri = interchangeFps_ == 24 ? 0 : interchangeFps_ == 30 ? 2 : 1;

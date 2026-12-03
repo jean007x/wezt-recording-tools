@@ -138,7 +138,16 @@ std::string toOtio(const EditTimeline& tl) {
         ref.set("available_range", c.mediaLength > 0 ? timeRange(0, static_cast<double>(c.mediaLength), rate) : Value::null());
         ref.set("metadata", Value::object());
         clip.set("media_reference", ref);
-        clip.set("metadata", Value::object());
+        Value md = Value::object();
+        if (c.gainDb != 0 || c.fadeIn > 0 || c.fadeOut > 0) {
+          Value w = Value::object();
+          w.set("gain_db", Value::number(c.gainDb));
+          w.set("fade_in", Value::number(static_cast<double>(c.fadeIn)));
+          w.set("fade_out", Value::number(static_cast<double>(c.fadeOut)));
+          w.set("rate", Value::number(rate));
+          md.set("wezt", w);
+        }
+        clip.set("metadata", md);
         kids.push(clip);
         at = c.start + c.length;
       }
@@ -195,6 +204,13 @@ void readChildren(OtioCtx& cx, const Value& kids, EditTrack& out, double& at, in
       c.offset = static_cast<std::int64_t>(std::llround(std::max(0.0, haveAvail ? start - availStart : start)));
       c.length = static_cast<std::int64_t>(std::llround(dur));
       if (haveAvail) c.mediaLength = static_cast<std::int64_t>(std::llround(availDur));
+      if (const Value* md = k.get("metadata")) if (const Value* w = md->get("wezt")) if (w->isObject()) {
+        const double r = w->getNumber("rate", 0) > 0 ? w->getNumber("rate") : rate;
+        const double g = w->getNumber("gain_db", 0);
+        c.gainDb = std::isfinite(g) ? std::clamp(g, -96.0, 24.0) : 0.0;
+        auto fr = [&](const char* key) { const double v = w->getNumber(key, 0); return std::isfinite(v) && v > 0 ? static_cast<std::int64_t>(std::llround(v * rate / r)) : std::int64_t{0}; };
+        c.fadeIn = std::min(fr("fade_in"), c.length); c.fadeOut = std::min(fr("fade_out"), c.length);
+      }
       out.clips.push_back(std::move(c));
       at += dur;
     } else if (schema == "Track") {   // a nested sequence plays in line

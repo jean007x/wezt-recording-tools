@@ -47,6 +47,20 @@ int main() {
   CHECK(back.tracks[1].name == "Drums 2" && back.tracks[1].clips.size() == 1 && back.tracks[1].clips[0].start == 250000 && back.tracks[1].clips[0].offset == 7);
   CHECK(back.tracks[2].clips.empty());
 
+  // gain and fades travel in the metadata, at the file's own rate; bad values are tamed
+  {
+    EditTimeline g; g.rate = 48000; EditTrack gt; gt.name = "G";
+    EditClip gc = clip("gc", "/m/g.wav", 0, 0, 48000); gc.gainDb = -3.5; gc.fadeIn = 480; gc.fadeOut = 9600; gt.clips = {gc, clip("plain", "/m/p.wav", 48000, 0, 100)}; g.tracks = {gt};
+    const std::string text = toOtio(g);
+    EditTimeline gb; gb.rate = 48000; CHECK(fromOtio(text, gb, nullptr, nullptr));
+    CHECK(gb.tracks[0].clips.size() == 2 && gb.tracks[0].clips[0].gainDb == -3.5 && gb.tracks[0].clips[0].fadeIn == 480 && gb.tracks[0].clips[0].fadeOut == 9600);
+    CHECK(gb.tracks[0].clips[1].gainDb == 0 && gb.tracks[0].clips[1].fadeIn == 0);
+    EditTimeline g2; g2.rate = 24000; CHECK(fromOtio(text, g2, nullptr, nullptr));   // read at another session rate: fades convert
+    CHECK(g2.tracks[0].clips[0].fadeIn == 240 && g2.tracks[0].clips[0].fadeOut == 4800);
+    std::string wild = text; const auto at = wild.find("\"gain_db\":-3.5"); CHECK(at != std::string::npos);
+    wild.replace(at, 14, "\"gain_db\":900"); EditTimeline gw; gw.rate = 48000; CHECK(fromOtio(wild, gw, nullptr, nullptr) && gw.tracks[0].clips[0].gainDb == 24.0);
+  }
+
   // Windows path round trip
   EditTimeline w; EditTrack wt; wt.name = "T"; wt.clips = {clip("c", "C:\\Audio\\a b.wav", 0, 0, 10)}; w.tracks = {wt};
   EditTimeline wb; CHECK(fromOtio(toOtio(w), wb, nullptr, nullptr));
@@ -70,6 +84,7 @@ int main() {
   CHECK(fo.tracks[0].clips.size() == 2);
   CHECK(fo.tracks[0].clips[0].start == 48000 && fo.tracks[0].clips[0].offset == 96000 && fo.tracks[0].clips[0].length == 24000);
   CHECK(fo.tracks[0].clips[0].file == "/tmp/a.wav" && fo.tracks[0].clips[0].mediaLength == 480000);
+  CHECK(fo.tracks[0].clips[0].gainDb == 0 && fo.tracks[0].clips[0].fadeIn == 0);   // another tool's file has no such metadata
   CHECK(fo.tracks[0].clips[1].start == 72000 && fo.tracks[0].clips[1].file.empty() && fo.tracks[0].clips[1].length == 480);
   CHECK(warn.size() >= 2);   // the video track and the unknown item
 

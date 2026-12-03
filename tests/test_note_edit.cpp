@@ -118,6 +118,29 @@ int main() {
     auto rf = applyPitchNotes(a, SR, far);
     CHECK(rf.frames == a.frames);
   }
+  {  // split and merge
+    auto nn = detectPitchNotes(a, SR);
+    CHECK(nn.size() == 3);
+    nn[1].shift = 1.0;
+    const std::size_t mid = (nn[1].start + nn[1].end) / 2;
+    CHECK(splitPitchNote(nn, 1, mid, a, SR));
+    CHECK(nn.size() == 4 && nn[1].end == mid && nn[2].start == mid && nn[2].end > mid);
+    CHECK(nn[1].shift == 0 && nn[2].shift == 0);                                   // edits cleared
+    CHECK(std::fabs(nn[1].midi - 60.3) < 0.3 && std::fabs(nn[2].midi - 60.3) < 0.3);
+    CHECK(!splitPitchNote(nn, 1, nn[1].start + 100, a, SR));                       // too close to the edge
+    CHECK(!splitPitchNote(nn, 1, nn[1].end + 5000, a, SR));                        // outside the note
+    CHECK(!splitPitchNote(nn, 9, mid, a, SR));
+    CHECK(mergePitchNotes(nn, 1, a, SR));
+    CHECK(nn.size() == 3 && nn[1].end > mid && std::fabs(nn[1].midi - 60.3) < 0.3);
+    CHECK(!mergePitchNotes(nn, 2, a, SR));                                         // no next note
+    // edits made after a split still render: move the second half up an octave-fifth and look at the pitch
+    CHECK(splitPitchNote(nn, 1, mid, a, SR));
+    nn[2].shift = 3.0;
+    auto rr = applyPitchNotes(a, SR, nn);
+    CHECK(std::fabs(pitchIn(rr, mid + 4000, nn[2].end - 3000) - (60.3 + 3.0)) < 0.4);
+    CHECK(std::fabs(pitchIn(rr, nn[1].start + 3000, mid - 3000) - 60.3) < 0.3);
+  }
+
   // edge cases: silence, tiny buffer, stereo keeps channels, out-of-range notes ignored
   AudioBuffer sil(1, 48000);
   CHECK(detectPitchNotes(sil, SR).empty());

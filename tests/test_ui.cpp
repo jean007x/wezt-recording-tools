@@ -825,6 +825,13 @@ int main() {
     CHECK(!app.pitchEditorApply());                                   // nothing changed yet
     app.pitchEditorSnap(0, false, false, 1.0);                        // C major: the sharp C4 goes to C
     CHECK(std::fabs(app.pitchNotes()[1].targetMidi() - 60.0) < 1e-9);
+    {  // split and join from the app
+      CHECK(app.pitchEditorSplit(1) && app.pitchNotes().size() == 4 && app.pitchSelected() == 1);
+      CHECK(!app.pitchEditorSplit(1, static_cast<long long>(app.pitchNotes()[1].start) + 50));
+      CHECK(app.pitchEditorMerge(1) && app.pitchNotes().size() == 3);
+      CHECK(!app.pitchEditorMerge(2) && !app.pitchEditorSplit(9));
+      app.pitchEditorSnap(0, false, false, 1.0);
+    }
     app.pitchNotes()[2].shift = 2.0;
     app.openExtension("pitch");
     frames(app, 3);
@@ -864,7 +871,7 @@ int main() {
     const auto t = app.selectedTrack();
     const int c1 = s.addFileClip(t, wavPath, 24000);
     CHECK(c1 >= 0);
-    { auto* tr = s.track(t); auto list = tr->source->playlist(); for (auto& c : list) { c.offset = 1000; c.length = 20000; c.name = "tone take"; } tr->source->setPlaylist(list); }
+    { auto* tr = s.track(t); auto list = tr->source->playlist(); for (auto& c : list) { c.offset = 1000; c.length = 20000; c.name = "tone take"; c.gainDb = -4.f; c.fadeIn = 300; c.fadeOut = 700; } tr->source->setPlaylist(list); }
     session::Clip gone; gone.file = (dir / "nowhere" / "lost.wav").string(); gone.name = "lost"; gone.start = 100000; gone.length = 5000;
     s.addClip(t, gone);
     const std::string otio = (dir / "x.otio").string(), edl = (dir / "x.edl").string();
@@ -878,7 +885,7 @@ int main() {
       CHECK(list.size() == 2);
       int online = 0, offline = 0;
       for (const auto& c : list) {
-        if (c.audio) { ++online; CHECK(c.start == 24000 && c.offset == 1000 && c.length == 20000 && c.name == "tone take"); }
+        if (c.audio) { ++online; CHECK(c.start == 24000 && c.offset == 1000 && c.length == 20000 && c.name == "tone take"); CHECK(c.gainDb == -4.f && c.fadeIn == 300 && c.fadeOut == 700); }
         else { ++offline; CHECK(c.start == 100000 && c.length == 5000 && c.name == "lost"); }
       }
       CHECK(online == 1 && offline == 1);

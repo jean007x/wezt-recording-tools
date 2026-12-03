@@ -74,6 +74,46 @@ std::vector<PitchNote> detectPitchNotes(const AudioBuffer& audio, double sr, dou
   return out;
 }
 
+namespace {
+// Fills n.midi and n.hz from the median voiced pitch over [n.start, n.end); keeps the old values when nothing there is voiced.
+void remeasure(PitchNote& n, const std::vector<Frame>& fr) {
+  std::vector<double> m;
+  for (const auto& f : fr) if (f.at >= n.start && f.at < n.end) m.push_back(toMidi(f.hz));
+  if (m.empty()) return;
+  n.midi = medianOf(m);
+  n.hz = 440.0 * std::pow(2.0, (n.midi - 69.0) / 12.0);
+}
+void clearEdits(PitchNote& n) { n.shift = 0; n.straighten = 0; n.gainDb = 0; n.moveFrames = 0; n.lengthRatio = 1.0; }
+}  // namespace
+
+bool splitPitchNote(std::vector<PitchNote>& notes, std::size_t i, std::size_t at, const AudioBuffer& audio, double sr) {
+  if (i >= notes.size() || sr <= 0) return false;
+  const std::size_t margin = static_cast<std::size_t>(0.02 * sr);
+  if (at < notes[i].start + margin || at + margin > notes[i].end) return false;
+  double hop = 0;
+  const auto fr = voicedFrames(audio, sr, hop);
+  PitchNote a = notes[i], b = notes[i];
+  a.end = at; b.start = at;
+  clearEdits(a); clearEdits(b);
+  remeasure(a, fr); remeasure(b, fr);
+  notes[i] = a;
+  notes.insert(notes.begin() + static_cast<long>(i) + 1, b);
+  return true;
+}
+
+bool mergePitchNotes(std::vector<PitchNote>& notes, std::size_t i, const AudioBuffer& audio, double sr) {
+  if (i + 1 >= notes.size() || sr <= 0) return false;
+  double hop = 0;
+  const auto fr = voicedFrames(audio, sr, hop);
+  PitchNote m = notes[i];
+  m.end = notes[i + 1].end;
+  clearEdits(m);
+  remeasure(m, fr);
+  notes[i] = m;
+  notes.erase(notes.begin() + static_cast<long>(i) + 1);
+  return true;
+}
+
 void snapPitchNotes(std::vector<PitchNote>& notes, const Key& key, double strength) {
   const auto sc = scaleIntervals(key.mode);
   strength = std::clamp(strength, 0.0, 1.0);

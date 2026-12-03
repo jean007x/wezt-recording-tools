@@ -28,6 +28,12 @@ struct PitchNote {
 // Cuts a recording into notes. A note ends at silence or when the pitch moves more than about 70 cents from the note's centre for a while.
 std::vector<PitchNote> detectPitchNotes(const AudioBuffer& audio, double sampleRate, double minNoteMs = 70.0);
 
+// Cuts note `i` in two at `atFrame` (inside the note, not within about 20 ms of its ends) and measures the pitch of each half again. Both halves
+// start with no edits. Returns false when the cut is not allowed.
+bool splitPitchNote(std::vector<PitchNote>& notes, std::size_t i, std::size_t atFrame, const AudioBuffer& audio, double sampleRate);
+// Joins note `i` with the next one (the gap between them becomes part of the note) and measures the pitch again. The result has no edits.
+bool mergePitchNotes(std::vector<PitchNote>& notes, std::size_t i, const AudioBuffer& audio, double sampleRate);
+
 // Sets each note's shift so it lands on the nearest note of the key (strength 1) or part of the way there (0..1).
 void snapPitchNotes(std::vector<PitchNote>& notes, const Key& key, double strength = 1.0);
 // Sets each note's shift so it lands on the nearest semitone (chromatic), strength as above.
