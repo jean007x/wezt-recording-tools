@@ -15,6 +15,7 @@
 #include "dsp/effect_plugins.h"
 #include "instruments/builtin.h"
 #include "ui/app.h"
+#include "ui/style.h"
 
 using namespace wezt;
 using namespace wezt::ui;
@@ -784,15 +785,25 @@ int main() {
     App app;
     App::rescaleUi(1.f);                                    // this test program started with ImGui's own font; the program's font at density 1 is the baseline
     frames(app, 2);
+    const auto g1 = app.timelineGeometry();
     const float pad1 = ImGui::GetStyle().FramePadding.x, font1 = ImGui::GetFont()->FontSize;
     App::rescaleUi(2.f);
     frames(app, 3);
     CHECK(std::fabs(ImGui::GetStyle().FramePadding.x - 2.f * pad1) < 0.01f && std::fabs(ImGui::GetFont()->FontSize - 2.f * font1) < 0.5f);
+    App::rescaleUi(2.f);
+    frames(app, 3);
+    CHECK(std::fabs(ImGui::GetStyle().FramePadding.x - 2.f * pad1) < 0.01f && std::fabs(ImGui::GetFont()->FontSize - 2.f * font1) < 0.5f);
+    {  // what the program lays out in pixels follows the density too: the timeline starts further right, lanes are taller
+      const auto g2 = app.timelineGeometry();
+      CHECK(g2.laneH > 1.99f * g1.laneH && g2.laneH < 2.01f * g1.laneH);
+      CHECK(g2.x0 > g1.x0 + 100.f);
+    }
     App::rescaleUi(2.f);                                    // the same density again does not compound
     frames(app, 2);
     CHECK(std::fabs(ImGui::GetStyle().FramePadding.x - 2.f * pad1) < 0.01f);
     App::rescaleUi(1.f);
     frames(app, 3);
+    CHECK(std::fabs(app.timelineGeometry().laneH - g1.laneH) < 0.01f && std::fabs(app.timelineGeometry().x0 - g1.x0) < 0.5f);
     CHECK(std::fabs(ImGui::GetStyle().FramePadding.x - pad1) < 0.01f && std::fabs(ImGui::GetFont()->FontSize - font1) < 0.5f);
     App::rescaleUi(100.f);                                  // absurd values are limited
     frames(app, 2);
@@ -849,6 +860,10 @@ int main() {
     CHECK(app.pitchEditorApply());
     const auto list = s.track(t)->source->playlist();
     CHECK(list.size() == 1 && list[0].audio && list[0].file.find("pitch") != std::string::npos);
+    app.execute(Command::Undo);                                                    // one step puts the original clip back
+    CHECK(s.track(t)->source->playlist().size() == 1 && s.track(t)->source->playlist()[0].file.find("pitch") == std::string::npos);
+    app.execute(Command::Redo);
+    CHECK(s.track(t)->source->playlist()[0].file.find("pitch") != std::string::npos);
     app.selectClip(t, list[0].id);
     CHECK(app.pitchEditorAnalyze() == 3);
     CHECK(std::fabs(app.pitchNotes()[1].midi - 60.0) < 0.3 && std::fabs(app.pitchNotes()[2].midi - 66.0) < 0.35);

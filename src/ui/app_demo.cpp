@@ -8,6 +8,7 @@
 
 #include "io/wav.h"
 #include "ui/app.h"
+#include "ui/style.h"
 
 #include "ui/font_roboto.inc"
 
@@ -31,6 +32,7 @@ void App::rescaleUi(float scale) {
   ImGui::GetStyle() = fresh;
   applyTheme();
   ImGui::GetStyle().ScaleAllSizes(scale);
+  style::uiScale() = scale;                  // hand-drawn sizes (timeline header, lane heights, meters, mixer strips, note view) follow
 }
 
 void App::applyTheme() {

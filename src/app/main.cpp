@@ -124,9 +124,7 @@ int main(int argc, char** argv) {
   ImGuiIO& io = ImGui::GetIO();
   float sx = 1.f, sy = 1.f;
   glfwGetWindowContentScale(window, &sx, &sy);
-  wezt::ui::App::loadFonts(sx);
-  wezt::ui::App::applyTheme();
-  ImGui::GetStyle().ScaleAllSizes(sx);
+  wezt::ui::App::rescaleUi(sx);
   static float pendingScale = 0.f, currentScale = sx;
   glfwSetWindowContentScaleCallback(window, [](GLFWwindow*, float x, float) { pendingScale = x; });   // the window moved to a monitor of another density
   ImGui_ImplGlfw_InitForOpenGL(window, true);

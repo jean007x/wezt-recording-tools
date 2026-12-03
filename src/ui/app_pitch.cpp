@@ -5,6 +5,7 @@
 #include <imgui.h>
 
 #include "ui/app.h"
+#include "ui/style.h"
 
 #define WEZT_PAUSED(body) do { const bool _was = deviceRunning_; if (_was) device_->stop(); body; std::string _e; if (_was) device_->start(&_e); } while (0)
 
@@ -73,10 +74,23 @@ bool App::pitchEditorApply() {
   for (const auto& n : pitchNotes_) if (std::fabs(n.shift) >= 0.005 || n.straighten > 0 || std::fabs(n.gainDb) >= 0.005 || n.moveFrames != 0 || std::fabs(n.lengthRatio - 1.0) > 1e-3) any = true;
   if (!any) { setStatus("No note has been changed"); return false; }
   const auto notes = pitchNotes_;
+  session::Track* t0 = session_->track(pitchClipTrack_);
+  if (!t0) { setStatus("The track is gone"); return false; }
+  const std::vector<session::Clip> before = t0->source->playlist();
   std::string err;
   bool ok = false;
   WEZT_PAUSED(ok = session_->processClip(pitchClipTrack_, pitchClipId_, "pitch", [&](AudioBuffer& b, double rate, std::string*) { b = music::applyPitchNotes(b, rate, notes); return true; }, &err));
   if (!ok) { setStatus("Pitch edit: " + err); return false; }
+  {
+    const session::TrackId tid = pitchClipTrack_;
+    const std::vector<session::Clip> after = session_->track(tid)->source->playlist();
+    edit::UndoStep st;
+    st.label = "Pitch edit";
+    auto restore = [this, tid](const std::vector<session::Clip>& list) { if (session::Track* t = session_->track(tid)) t->source->setPlaylist(list); };
+    st.undo = [restore, before] { restore(before); };
+    st.redo = [restore, after] { restore(after); };
+    undo_.record(std::move(st));
+  }
   setStatus("Pitch edit applied; the original file is untouched");
   pitchNotes_.clear();
   return true;
@@ -105,9 +119,9 @@ void App::drawPitchEditor() {
   if (pitchNotes_.empty()) { ImGui::TextDisabled("No notes yet."); return; }
   const double rate = session_->sampleRate();
   {  // the notes over the clip: drag a note up or down to change its pitch, left or right to move it (hold Shift to snap pitch to semitones)
-    const float h = 190.f;
+    const float h = style::px(190.f);
     const ImVec2 p0 = ImGui::GetCursorScreenPos();
-    const float w = std::max(200.f, ImGui::GetContentRegionAvail().x);
+    const float w = std::max(style::px(200.f), ImGui::GetContentRegionAvail().x);
     ImGui::InvisibleButton("##pnview", ImVec2(w, h));
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(p0, ImVec2(p0.x + w, p0.y + h), IM_COL32(24, 26, 32, 255));
@@ -129,7 +143,7 @@ void App::drawPitchEditor() {
       for (std::size_t i = 0; i < pitchNotes_.size(); ++i) {
         const auto& n = pitchNotes_[i];
         const float x0 = xOf(static_cast<double>(n.start) + n.moveFrames), x1 = xOf(static_cast<double>(n.end) + n.moveFrames), y = yOf(n.targetMidi());
-        if (mouse.x >= x0 && mouse.x <= x1 && std::fabs(mouse.y - y) <= 9.f) pitchSel_ = static_cast<int>(i);
+        if (mouse.x >= x0 && mouse.x <= x1 && std::fabs(mouse.y - y) <= style::px(9.f)) pitchSel_ = static_cast<int>(i);
       }
     }
     if (ImGui::IsItemActive() && pitchSel_ >= 0 && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.f)) {
@@ -147,7 +161,7 @@ void App::drawPitchEditor() {
       const bool edited = std::fabs(n.shift) >= 0.005 || n.moveFrames != 0;
       if (edited) dl->AddRect(ImVec2(xOf(static_cast<double>(n.start)), yOf(n.midi) - 4), ImVec2(xOf(static_cast<double>(n.end)), yOf(n.midi) + 4), IM_COL32(150, 150, 160, 120));   // where it was
       const float x0 = xOf(static_cast<double>(n.start) + n.moveFrames), x1 = std::max(x0 + 3.f, xOf(static_cast<double>(n.end) + n.moveFrames)), y = yOf(n.targetMidi());
-      dl->AddRectFilled(ImVec2(x0, y - 5), ImVec2(x1, y + 5), sel ? IM_COL32(255, 190, 70, 255) : edited ? IM_COL32(110, 200, 150, 255) : IM_COL32(100, 160, 240, 255), 3.f);
+      dl->AddRectFilled(ImVec2(x0, y - style::px(5.f)), ImVec2(x1, y + style::px(5.f)), sel ? IM_COL32(255, 190, 70, 255) : edited ? IM_COL32(110, 200, 150, 255) : IM_COL32(100, 160, 240, 255), 3.f);
     }
     if (hovered) ImGui::SetTooltip("Drag a note: up/down = pitch, left/right = time. Shift snaps pitch to semitones.");
   }

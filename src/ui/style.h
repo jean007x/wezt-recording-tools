@@ -11,6 +11,11 @@
 
 namespace wezt::ui::style {
 
+// The display density the program was last sized for (1 = a normal screen, 2 = a high-density one). Fonts and ImGui's own spacing follow it
+// through App::rescaleUi; anything the program draws or lays out in plain pixels goes through px().
+inline float& uiScale() { static float s = 1.f; return s; }
+inline float px(float v) { return v * uiScale(); }
+
 inline ImU32 rgba(float r, float g, float b, float a = 1.f) { return ImGui::ColorConvertFloat4ToU32(ImVec4(r, g, b, a)); }
 
 // Track colours (ABGR as ImGui stores them).

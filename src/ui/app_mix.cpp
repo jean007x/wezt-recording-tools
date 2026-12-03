@@ -24,7 +24,7 @@ bool toggle(const char* label, bool on, ImVec4 c, ImVec2 size) {
 }  // namespace
 
 void App::drawMix() {
-  const float stripW = 112.f;
+  const float stripW = style::px(112.f);
   const auto ids = session_->trackIds();
   const auto busIds = session_->busIds();
   {   // meter type: peak, VU, or a K-System scale
@@ -145,23 +145,23 @@ void App::drawMix() {
     float db = strip->gainDb();
     const float avail = std::max(120.f, ImGui::GetContentRegionAvail().y - 70.f);
     ImGui::SetCursorPosX(10);
-    if (style::fader("##fader", &db, ImVec2(40, avail))) strip->setGainDb(db);
+    if (style::fader("##fader", &db, ImVec2(style::px(40.f), avail))) strip->setGainDb(db);
     const ImVec2 fp = ImGui::GetItemRectMin();
     ImGui::SameLine();
     const ImVec2 mp = ImGui::GetCursorScreenPos();
     const float pl = levels_[strip][0], pr = levels_[strip][1];
     if (meterMode() == MeterMode::Peak) {
-      style::ledMeter(ImGui::GetWindowDrawList(), ImVec2(mp.x + 2, fp.y + 2), ImVec2(9, avail - 4), pl, strip->meter().clipped());
-      style::ledMeter(ImGui::GetWindowDrawList(), ImVec2(mp.x + 13, fp.y + 2), ImVec2(9, avail - 4), pr, strip->meter().clipped());
+      style::ledMeter(ImGui::GetWindowDrawList(), ImVec2(mp.x + style::px(2.f), fp.y + 2), ImVec2(style::px(9.f), avail - 4), pl, strip->meter().clipped());
+      style::ledMeter(ImGui::GetWindowDrawList(), ImVec2(mp.x + style::px(13.f), fp.y + 2), ImVec2(style::px(9.f), avail - 4), pr, strip->meter().clipped());
     } else {
       const bool vu = meterMode() == MeterMode::Vu;
       const int kType = meterMode() == MeterMode::K20 ? 20 : meterMode() == MeterMode::K14 ? 14 : 12;
       const float lo = vu ? -20.f : -30.f, hi = vu ? 3.f : 12.f;
       for (std::size_t ch = 0; ch < 2; ++ch)
-        style::scaleMeter(ImGui::GetWindowDrawList(), ImVec2(mp.x + 2 + 11.f * static_cast<float>(ch), fp.y + 2), ImVec2(9, avail - 4), meterReading(strip, ch),
+        style::scaleMeter(ImGui::GetWindowDrawList(), ImVec2(mp.x + style::px(2.f) + style::px(11.f) * static_cast<float>(ch), fp.y + 2), ImVec2(style::px(9.f), avail - 4), meterReading(strip, ch),
                           vu ? lo - 1.f : strip->levels().peakK(ch, kType), lo, hi, !vu);
     }
-    ImGui::Dummy(ImVec2(26, avail));
+    ImGui::Dummy(ImVec2(style::px(26.f), avail));
     if (ImGui::IsItemClicked()) strip->meter().resetClip();
     if (meterMode() == MeterMode::Peak) ImGui::TextDisabled("%.1f dB", static_cast<double>(db));
     else ImGui::TextDisabled("%.1f dB  %+.1f", static_cast<double>(db), static_cast<double>(std::max(meterReading(strip, 0), meterReading(strip, 1))));

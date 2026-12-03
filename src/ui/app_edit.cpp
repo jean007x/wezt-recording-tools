@@ -504,9 +504,9 @@ void App::drawBottomTabs() {
 
 // ---------------------------------------------------------------------------------------------
 void App::drawEdit() {
-  const float headerW = 232.f, rowRuler = 18.f, rulerH = rowRuler * 3.f;
+  const float headerW = st::px(232.f), rowRuler = st::px(18.f), rulerH = rowRuler * 3.f;
   static const float levelH[3] = {54.f, 98.f, 140.f};
-  const float laneH = levelH[std::clamp(trackLevel_, 0, 2)];
+  const float laneH = st::px(levelH[std::clamp(trackLevel_, 0, 2)]);
   std::vector<TrackId> vis;
   for (TrackId id : session_->trackIds()) if (!trackHidden(id) && trackPinned(id)) vis.push_back(id);   // pinned tracks come first and stay in view
   const int pinnedRows = static_cast<int>(vis.size());
@@ -639,16 +639,16 @@ void App::drawEdit() {
       if (ImGui::DragInt("##pan", &pan, 0.5f, -100, 100, "pan %d")) t->strip->setPan(static_cast<float>(pan) / 100.f);
       ImGui::EndGroup();
       {   // a small meter on the right edge of every track header, in the mixer's meter mode (peak, VU or K-System)
-        const ImVec2 mp(hp.x + W - 17.f, hp.y + 4.f);
-        const ImVec2 ms(6.f, std::max(20.f, laneH - 10.f));
+        const ImVec2 mp(hp.x + W - st::px(17.f), hp.y + st::px(4.f));
+        const ImVec2 ms(st::px(6.f), std::max(st::px(20.f), laneH - st::px(10.f)));
         if (meterMode() == MeterMode::Peak) {
           const auto it = levels_.find(t->strip);
-          for (int ch = 0; ch < 2; ++ch) st::ledMeter(hd, ImVec2(mp.x + 8.f * static_cast<float>(ch), mp.y), ms, it != levels_.end() ? it->second[static_cast<std::size_t>(ch)] : 0.f, t->strip->meter().clipped());
+          for (int ch = 0; ch < 2; ++ch) st::ledMeter(hd, ImVec2(mp.x + st::px(8.f) * static_cast<float>(ch), mp.y), ms, it != levels_.end() ? it->second[static_cast<std::size_t>(ch)] : 0.f, t->strip->meter().clipped());
         } else {
           const bool vu = meterMode() == MeterMode::Vu;
           const int kType = meterMode() == MeterMode::K20 ? 20 : meterMode() == MeterMode::K14 ? 14 : 12;
           for (std::size_t ch = 0; ch < 2; ++ch)
-            st::scaleMeter(hd, ImVec2(mp.x + 8.f * static_cast<float>(ch), mp.y), ms, meterReading(t->strip, ch), vu ? -21.f : t->strip->levels().peakK(ch, kType), vu ? -20.f : -30.f, vu ? 3.f : 12.f, !vu);
+            st::scaleMeter(hd, ImVec2(mp.x + st::px(8.f) * static_cast<float>(ch), mp.y), ms, meterReading(t->strip, ch), vu ? -21.f : t->strip->levels().peakK(ch, kType), vu ? -20.f : -30.f, vu ? 3.f : 12.f, !vu);
         }
       }
       if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(0)) selTrack_ = id;
