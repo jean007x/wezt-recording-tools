@@ -85,13 +85,34 @@ std::string App::interchangeResolve(const std::string& file, const std::string& 
 }
 
 bool App::interchangePlace(const io::EditTimeline& tl) {
+  auto made = std::make_shared<std::vector<TrackId>>();
+  int clips = 0, offline = 0;
+  placeTimeline(tl, *made, clips, offline);
+  interchangeReport_ = std::to_string(clips) + " clips on " + std::to_string(made->size()) + " tracks" + (offline ? ", " + std::to_string(offline) + " offline (media not found)" : std::string());
+  setStatus("Imported " + interchangeReport_);
+  if (made->empty()) return false;
+  edit::UndoStep st;                                   // one step backs the whole import out (and puts it back)
+  st.label = "Import timeline";
+  st.undo = [this, made] {
+    const bool was = deviceRunning_;
+    if (was) device_->stop();
+    for (TrackId id : *made) session_->removeTrack(id);
+    made->clear();
+    if (was) { std::string e; device_->start(&e); }
+  };
+  st.redo = [this, made, tl] { int c = 0, o = 0; made->clear(); placeTimeline(tl, *made, c, o); };
+  undo_.record(std::move(st));
+  return true;
+}
+
+void App::placeTimeline(const io::EditTimeline& tl, std::vector<TrackId>& made, int& clips, int& offline) {
   const bool was = deviceRunning_;
   if (was) device_->stop();
-  int clips = 0, offline = 0, tracks = 0;
+  int tracks = 0;
   for (const auto& et : tl.tracks) {
     const TrackId id = session_->addTrack(et.name.empty() ? "Track" : et.name, false, {0, 1});
     if (id < 0) continue;
-    ++tracks;
+    ++tracks; made.push_back(id);
     for (const auto& ec : et.clips) {
       const std::string resolved = interchangeResolve(ec.file, ec.name);
       int cid = -1;
@@ -118,10 +139,8 @@ bool App::interchangePlace(const io::EditTimeline& tl) {
       ++clips;
     }
   }
+  (void)tracks;
   if (was) { std::string e; device_->start(&e); }
-  interchangeReport_ = std::to_string(clips) + " clips on " + std::to_string(tracks) + " tracks" + (offline ? ", " + std::to_string(offline) + " offline (media not found)" : std::string());
-  setStatus("Imported " + interchangeReport_);
-  return tracks > 0;
 }
 
 bool App::importOtio(const std::string& path) {

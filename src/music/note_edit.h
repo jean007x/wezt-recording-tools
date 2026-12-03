@@ -1,9 +1,9 @@
 #pragma once
 // Note-level pitch editing of a monophonic recording (one voice or instrument, one note at a time), in the spirit of Melodyne's main
 // modes but much simpler: the recording is cut into notes by pitch tracking, and each note can be moved up or down (any number of semitones,
-// fractions allowed), straightened (its pitch drift and vibrato pulled toward the note's centre), or left alone. Pitch is moved with
+// fractions allowed), straightened (its pitch drift and vibrato pulled toward the note's centre), made louder or quieter, moved earlier or later in time, made longer or shorter, or left alone. Pitch is moved with
 // PSOLA, so a voice keeps its formants. Everything stays on this computer.
-// Limits: one voice at a time (no chords), shifts of about +-7 semitones sound natural, and note timing and level are not editable here.
+// Limits: one voice at a time (no chords), shifts of about +-7 semitones sound natural, and a note moved onto another one simply plays over it; the gap a moved or stretched note leaves is silent.
 // This is not ARA (a proprietary host interface) and it does not match Melodyne's polyphonic or per-partial editing.
 #include <cstddef>
 #include <vector>
@@ -19,6 +19,9 @@ struct PitchNote {
   double hz = 0;                    // the same in Hz (the median over the note)
   double shift = 0;                 // edit: semitones to move the note (fractions allowed)
   double straighten = 0;            // edit: 0 keeps the natural drift and vibrato, 1 flattens it onto the note's centre
+  double gainDb = 0;                // edit: level change of the note, in dB
+  long long moveFrames = 0;         // edit: move the note earlier (negative) or later in the recording, in frames
+  double lengthRatio = 1.0;         // edit: 1 keeps the length; 2 makes the note twice as long (0.25 to 4), pitch unchanged
   double targetMidi() const { return midi + shift; }
 };
 

@@ -38,12 +38,12 @@ void App::pitchEditorSnap(int root, bool minor, bool chromatic, double strength)
   else music::snapPitchNotes(pitchNotes_, music::Key{root, minor ? music::Mode::Minor : music::Mode::Major}, strength);
 }
 
-void App::pitchEditorReset() { for (auto& n : pitchNotes_) { n.shift = 0; n.straighten = 0; } }
+void App::pitchEditorReset() { for (auto& n : pitchNotes_) { n.shift = 0; n.straighten = 0; n.gainDb = 0; n.moveFrames = 0; n.lengthRatio = 1.0; } }
 
 bool App::pitchEditorApply() {
   if (pitchNotes_.empty() || pitchClipId_ < 0) { setStatus("Analyze a clip first"); return false; }
   bool any = false;
-  for (const auto& n : pitchNotes_) if (std::fabs(n.shift) >= 0.005 || n.straighten > 0) any = true;
+  for (const auto& n : pitchNotes_) if (std::fabs(n.shift) >= 0.005 || n.straighten > 0 || std::fabs(n.gainDb) >= 0.005 || n.moveFrames != 0 || std::fabs(n.lengthRatio - 1.0) > 1e-3) any = true;
   if (!any) { setStatus("No note has been changed"); return false; }
   const auto notes = pitchNotes_;
   std::string err;
@@ -56,7 +56,7 @@ bool App::pitchEditorApply() {
 }
 
 void App::drawPitchEditor() {
-  ImGui::TextWrapped("Moves single notes of a monophonic clip (one voice or instrument at a time) up or down, or straightens their drift and vibrato. Select a clip, press Analyze, edit, then Apply. A new file is written; the original stays.");
+  ImGui::TextWrapped("Edits single notes of a monophonic clip (one voice or instrument at a time): pitch, drift and vibrato, level, position in time and length. Select a clip, press Analyze, edit, then Apply. A new file is written; the original stays.");
   if (ImGui::Button("Analyze selected clip")) pitchEditorAnalyze();
   static int root = 0; static bool minor = false; static float strength = 1.f;
   static const char* names[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
@@ -72,9 +72,10 @@ void App::drawPitchEditor() {
   ImGui::EndDisabled();
   if (pitchNotes_.empty()) { ImGui::TextDisabled("No notes yet."); return; }
   const double rate = session_->sampleRate();
-  if (ImGui::BeginTable("##pn", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp, ImVec2(0, 0))) {
+  if (ImGui::BeginTable("##pn", 8, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp, ImVec2(0, 0))) {
     ImGui::TableSetupColumn("#", 0, 0.4f); ImGui::TableSetupColumn("At", 0, 0.8f); ImGui::TableSetupColumn("Note", 0, 1.f);
-    ImGui::TableSetupColumn("Move (semitones)", 0, 2.f); ImGui::TableSetupColumn("Straighten", 0, 1.5f);
+    ImGui::TableSetupColumn("Pitch (semitones)", 0, 2.f); ImGui::TableSetupColumn("Straighten", 0, 1.5f);
+    ImGui::TableSetupColumn("Level (dB)", 0, 1.5f); ImGui::TableSetupColumn("Time (ms)", 0, 1.5f); ImGui::TableSetupColumn("Length", 0, 1.5f);
     ImGui::TableHeadersRow();
     for (std::size_t i = 0; i < pitchNotes_.size(); ++i) {
       auto& n = pitchNotes_[i];
@@ -86,6 +87,9 @@ void App::drawPitchEditor() {
       { const int m = static_cast<int>(std::lround(n.midi)); const int cents = static_cast<int>(std::lround((n.midi - m) * 100)); ImGui::Text("%s%d %+dc", names[((m % 12) + 12) % 12], m / 12 - 1, cents); }
       ImGui::TableNextColumn(); { float v = static_cast<float>(n.shift); ImGui::SetNextItemWidth(-1); if (ImGui::SliderFloat("##s", &v, -12.f, 12.f, "%+.2f")) n.shift = v; }
       ImGui::TableNextColumn(); { float v = static_cast<float>(n.straighten); ImGui::SetNextItemWidth(-1); if (ImGui::SliderFloat("##t", &v, 0.f, 1.f, "%.2f")) n.straighten = v; }
+      ImGui::TableNextColumn(); { float v = static_cast<float>(n.gainDb); ImGui::SetNextItemWidth(-1); if (ImGui::SliderFloat("##g", &v, -24.f, 12.f, "%+.1f")) n.gainDb = v; }
+      ImGui::TableNextColumn(); { float v = static_cast<float>(static_cast<double>(n.moveFrames) * 1000.0 / rate); ImGui::SetNextItemWidth(-1); if (ImGui::SliderFloat("##m", &v, -500.f, 500.f, "%+.0f")) n.moveFrames = static_cast<long long>(std::llround(v * rate / 1000.0)); }
+      ImGui::TableNextColumn(); { float v = static_cast<float>(n.lengthRatio); ImGui::SetNextItemWidth(-1); if (ImGui::SliderFloat("##l", &v, 0.25f, 4.f, "x%.2f", ImGuiSliderFlags_Logarithmic)) n.lengthRatio = v; }
       ImGui::PopID();
     }
     ImGui::EndTable();

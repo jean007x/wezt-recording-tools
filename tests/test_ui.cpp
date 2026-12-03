@@ -852,6 +852,10 @@ int main() {
       }
       CHECK(online == 1 && offline == 1);
     }
+    app.execute(Command::Undo);                                   // one step backs the whole import out
+    CHECK(s.trackCount() == tracksBefore);
+    app.execute(Command::Redo);
+    CHECK(s.trackCount() > tracksBefore);
     const auto before2 = s.trackCount();
     CHECK(app.importEdl(edl, 25) && s.trackCount() == before2 + 1);
     CHECK(!app.interchangeReport().empty());

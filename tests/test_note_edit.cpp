@@ -90,6 +90,34 @@ int main() {
     std::printf("vibrato spread %.2f -> %.2f semitones\n", before, after);
   }
 
+  {  // level, timing and length
+    auto notes2 = detectPitchNotes(a, SR);
+    CHECK(notes2.size() == 3);
+    auto rms = [&](const AudioBuffer& b, std::size_t x, std::size_t y) { double e = 0; for (std::size_t i = x; i < y && i < b.frames; ++i) e += b.channel(0)[i] * b.channel(0)[i]; return std::sqrt(e / static_cast<double>(std::max<std::size_t>(1, y - x))); };
+    auto g = notes2; g[0].gainDb = -6.0;
+    auto rg = applyPitchNotes(a, SR, g);
+    const std::size_t x0 = notes2[0].start + 4000, x1 = notes2[0].end - 4000;
+    CHECK(std::fabs(rms(rg, x0, x1) / rms(a, x0, x1) - 0.5) < 0.02);
+    CHECK(std::fabs(rms(rg, notes2[1].start, notes2[1].end) - rms(a, notes2[1].start, notes2[1].end)) < 1e-6);
+    // move the middle note 0.08 s later: its old start falls silent, the new place sounds, the pitch is unchanged
+    auto mv = notes2; mv[1].moveFrames = static_cast<long long>(SR * 0.08);
+    auto rm = applyPitchNotes(a, SR, mv);
+    CHECK(rms(rm, notes2[1].start + 600, notes2[1].start + 2400) < 0.02 * rms(a, notes2[1].start + 600, notes2[1].start + 2400) + 1e-4);
+    const std::size_t after = notes2[1].end + 1000;
+    CHECK(rms(rm, after, after + 2000) > 0.05);
+    CHECK(std::fabs(pitchIn(rm, notes2[1].start + 8000, notes2[1].end - 2000) - notes2[1].midi) < 0.3);
+    // longer: the note stays at its start and now runs 1.1x as long; the pitch is unchanged
+    auto lg = notes2; lg[1].lengthRatio = 1.1;
+    auto rl = applyPitchNotes(a, SR, lg);
+    const std::size_t endNew = notes2[1].start + static_cast<std::size_t>(static_cast<double>(notes2[1].end - notes2[1].start) * 1.1);
+    CHECK(rms(rl, notes2[1].end + 300, notes2[1].end + 2000) > 0.05);
+    CHECK(rms(rl, endNew + 300, endNew + 900) < 0.02);
+    CHECK(std::fabs(pitchIn(rl, notes2[1].start + 6000, notes2[1].end + 2000) - notes2[1].midi) < 0.3);
+    // a move past the end of the recording is cut off, not wrapped
+    auto far = notes2; far[2].moveFrames = static_cast<long long>(SR * 5);
+    auto rf = applyPitchNotes(a, SR, far);
+    CHECK(rf.frames == a.frames);
+  }
   // edge cases: silence, tiny buffer, stereo keeps channels, out-of-range notes ignored
   AudioBuffer sil(1, 48000);
   CHECK(detectPitchNotes(sil, SR).empty());

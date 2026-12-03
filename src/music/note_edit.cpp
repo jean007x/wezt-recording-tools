@@ -103,13 +103,20 @@ AudioBuffer applyPitchNotes(const AudioBuffer& audio, double sr, const std::vect
   double hop = 0;
   std::vector<Frame> fr;
   bool haveFrames = false;
+  struct Placed { std::size_t dest; std::vector<std::vector<float>> ch; float gain; };   // a rendered note waiting to be mixed in
+  std::vector<Placed> placed;
+  struct Lift { std::size_t a, b; };                                                    // the original place of a note that moved or changed length
+  std::vector<Lift> lifts;
   for (const auto& n : notes) {
     if (n.end <= n.start + 32 || n.start >= audio.frames) continue;
-    if (std::fabs(n.shift) < 0.005 && n.straighten <= 0.0) continue;
+    const bool timing = n.moveFrames != 0 || std::fabs(n.lengthRatio - 1.0) > 1e-3;
+    if (std::fabs(n.shift) < 0.005 && n.straighten <= 0.0 && std::fabs(n.gainDb) < 0.005 && !timing) continue;
     if (!haveFrames && n.straighten > 0.0) { fr = voicedFrames(audio, sr, hop); haveFrames = true; }
     const std::size_t a = n.start, b = std::min(audio.frames, n.end), len = b - a;
+    const std::size_t outLen = std::max<std::size_t>(64, static_cast<std::size_t>(std::llround(static_cast<double>(len) * std::clamp(n.lengthRatio, 0.25, 4.0))));
     const double s = std::clamp(n.straighten, 0.0, 1.0);
     const double shiftRatio = std::pow(2.0, n.shift / 12.0);
+    const float gain = static_cast<float>(std::pow(10.0, n.gainDb / 20.0));
     // the note's own pitch curve (Hz at each sample of the note), so every grain can be pulled toward the centre by its own amount
     std::vector<double> curve;
     if (s > 0.0) {
@@ -130,20 +137,59 @@ AudioBuffer applyPitchNotes(const AudioBuffer& audio, double sr, const std::vect
         }
       }
     }
+    Placed pl;
+    pl.gain = gain;
+    const bool pitched = std::fabs(n.shift) >= 0.005 || s > 0.0 || outLen != len;
     for (std::size_t c = 0; c < audio.channels; ++c) {
       const float* src = audio.channel(c);
       const std::vector<float> seg(src + a, src + b);
-      const std::vector<float> proc = len < 64 ? seg : psolaVarying(seg, sr, [&](std::size_t p) {
+      std::vector<float> proc = (len < 64 || !pitched) ? seg : psolaVarying(seg, sr, [&](std::size_t p) {
         double r = shiftRatio;
         if (s > 0.0 && p < curve.size() && curve[p] > 0) r *= std::pow(n.hz / curve[p], s);
         return r;
-      }, len);
+      }, outLen);
+      if (proc.size() != outLen) proc.resize(outLen, 0.f);     // (a note too short to process is only moved, not stretched)
+      pl.ch.push_back(std::move(proc));
+    }
+    const long long dest = static_cast<long long>(a) + n.moveFrames;
+    pl.dest = static_cast<std::size_t>(std::max<long long>(0, dest));
+    if (!timing) {                                            // in place: blend over the original, which stays outside the note
+      for (std::size_t c = 0; c < audio.channels; ++c) {
+        const float* src = audio.channel(c);
+        float* dst = out.channel(c);
+        for (std::size_t i = 0; i < len; ++i) {
+          float w = 1.f;
+          if (i < edge) w *= static_cast<float>(i) / static_cast<float>(edge);
+          if (len - i <= edge) w *= static_cast<float>(len - i) / static_cast<float>(edge);
+          dst[a + i] = src[a + i] * (1.f - w) + pl.ch[c][i] * gain * w;
+        }
+      }
+    } else {
+      lifts.push_back({a, b});
+      placed.push_back(std::move(pl));
+    }
+  }
+  for (const auto& l : lifts) {                               // the original place of a moved note falls silent (a short fade each side)
+    const std::size_t len = l.b - l.a;
+    for (std::size_t c = 0; c < out.channels; ++c) {
       float* dst = out.channel(c);
       for (std::size_t i = 0; i < len; ++i) {
         float w = 1.f;
-        if (i < edge) w *= static_cast<float>(i) / static_cast<float>(edge);
-        if (len - i <= edge) w *= static_cast<float>(len - i) / static_cast<float>(edge);
-        dst[a + i] = src[a + i] * (1.f - w) + proc[i] * w;
+        if (i < edge) w = static_cast<float>(i) / static_cast<float>(edge);
+        if (len - i <= edge) w = std::min(w, static_cast<float>(len - i) / static_cast<float>(edge));
+        dst[l.a + i] *= 1.f - w;
+      }
+    }
+  }
+  for (const auto& p : placed) {
+    for (std::size_t c = 0; c < out.channels; ++c) {
+      const auto& y = p.ch[c];
+      float* dst = out.channel(c);
+      for (std::size_t i = 0; i < y.size() && p.dest + i < out.frames; ++i) {
+        float w = 1.f;
+        if (i < edge) w = static_cast<float>(i) / static_cast<float>(edge);
+        if (y.size() - i <= edge) w = std::min(w, static_cast<float>(y.size() - i) / static_cast<float>(edge));
+        dst[p.dest + i] += y[i] * p.gain * w;
       }
     }
   }
