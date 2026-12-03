@@ -103,6 +103,7 @@ class App {
   void setIntroEnabled(bool on);
   void setIntroLogoBlack(bool black);
   static void loadFonts(float scale = 1.f);   // embedded Roboto Medium; call before the first frame
+  static void rescaleUi(float scale);   // fonts and spacing for a new display density (the window moved to another monitor); call between frames, then let the renderer rebuild its font picture
   static void applyTheme();          // colours and spacing; call once after the ImGui context exists
   void setStatus(const std::string& s) { status_ = s; }
 
@@ -207,6 +208,8 @@ class App {
   int pitchEditorAnalyze();
   std::vector<music::PitchNote>& pitchNotes() { return pitchNotes_; }
   void pitchEditorSnap(int root, bool minor, bool chromatic, double strength);
+  void pitchEditorDrag(std::size_t note, double dSeconds, double dSemitones, bool snapSemitone = false);   // what dragging a note in the view does
+  int pitchSelected() const { return pitchSel_; }
   void pitchEditorReset();
   bool pitchEditorApply();
   // ---- Interchange: OpenTimelineIO (all tracks, sample accurate) and CMX3600 EDL (one track, frame accurate). Imports add new tracks; media is found
@@ -463,7 +466,7 @@ class App {
   StemState stemState_ = StemState::Idle; std::string stemMessage_; music::StemSet stemSet_; std::int64_t stemStart_ = 0; std::string stemName_;
   struct StemResult { bool ok = false; std::string message; music::StemSet set; };
   std::future<StemResult> stemFuture_; int stemPreviewIdx_ = -1; session::TrackId stemPreviewTrack_ = -1; std::vector<session::TrackId> stemSoloAside_;
-  std::vector<music::PitchNote> pitchNotes_; session::TrackId pitchClipTrack_ = -1; int pitchClipId_ = -1;
+  std::vector<music::PitchNote> pitchNotes_; std::vector<float> pitchWave_; std::size_t pitchLen_ = 0; int pitchSel_ = -1; double pitchDragSemis_ = 0; session::TrackId pitchClipTrack_ = -1; int pitchClipId_ = -1;
   std::vector<std::string> interchangeWarnings_; std::string interchangeReport_, interchangePath_; int interchangeFps_ = 25;
   std::vector<library::WsEntry> workspace_; std::string wsQuery_; int wsSort_ = 0; bool wsAsc_ = true; std::string wsSelected_;
   std::vector<std::string> libraryDirs_, libraryFiles_; std::string libraryFilter_; std::string libraryPreviewTrackName_;

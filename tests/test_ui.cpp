@@ -780,6 +780,26 @@ int main() {
     app.openExtension("workspace", false);
     std::filesystem::remove_all(dir);
   }
+  {  // runtime DPI re-scale: fonts and spacing follow the density, and going back restores them exactly
+    App app;
+    App::rescaleUi(1.f);                                    // this test program started with ImGui's own font; the program's font at density 1 is the baseline
+    frames(app, 2);
+    const float pad1 = ImGui::GetStyle().FramePadding.x, font1 = ImGui::GetFont()->FontSize;
+    App::rescaleUi(2.f);
+    frames(app, 3);
+    CHECK(std::fabs(ImGui::GetStyle().FramePadding.x - 2.f * pad1) < 0.01f && std::fabs(ImGui::GetFont()->FontSize - 2.f * font1) < 0.5f);
+    App::rescaleUi(2.f);                                    // the same density again does not compound
+    frames(app, 2);
+    CHECK(std::fabs(ImGui::GetStyle().FramePadding.x - 2.f * pad1) < 0.01f);
+    App::rescaleUi(1.f);
+    frames(app, 3);
+    CHECK(std::fabs(ImGui::GetStyle().FramePadding.x - pad1) < 0.01f && std::fabs(ImGui::GetFont()->FontSize - font1) < 0.5f);
+    App::rescaleUi(100.f);                                  // absurd values are limited
+    frames(app, 2);
+    CHECK(ImGui::GetFont()->FontSize < 100.f);
+    App::rescaleUi(1.f);
+    frames(app, 2);
+  }
   {  // Pitch Editor: analyze a clip of three sung-like notes, move one, snap, apply
     App app;
     frames(app);
@@ -808,6 +828,17 @@ int main() {
     app.pitchNotes()[2].shift = 2.0;
     app.openExtension("pitch");
     frames(app, 3);
+    {  // dragging a note in the view: the same as the drag handler
+      const double before = app.pitchNotes()[0].shift;
+      app.pitchEditorDrag(0, 0.05, 1.4, true);                                     // snapped: a whole semitone, 50 ms later
+      CHECK(std::fabs(app.pitchNotes()[0].targetMidi() - std::round(app.pitchNotes()[0].midi + before + 1.4)) < 1e-9);
+      CHECK(app.pitchNotes()[0].moveFrames == 2400);
+      app.pitchEditorDrag(0, -10.0, 0.0);                                          // far left: stops at the start of the clip
+      CHECK(static_cast<long long>(app.pitchNotes()[0].start) + app.pitchNotes()[0].moveFrames == 0);
+      app.pitchEditorDrag(99, 1.0, 1.0);                                           // no such note: ignored
+      app.pitchNotes()[0].shift = 0; app.pitchNotes()[0].moveFrames = 0;
+      frames(app, 3);
+    }
     CHECK(app.pitchEditorApply());
     const auto list = s.track(t)->source->playlist();
     CHECK(list.size() == 1 && list[0].audio && list[0].file.find("pitch") != std::string::npos);

@@ -1,4 +1,5 @@
 // Theme and the demo session.
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <random>
@@ -18,6 +19,18 @@ void App::loadFonts(float scale) {
   ImFontConfig fc;
   fc.OversampleH = 2; fc.OversampleV = 1;
   io.Fonts->AddFontFromMemoryCompressedBase85TTF(RobotoMedium_compressed_data_base85, 15.f * scale, &fc);
+}
+
+void App::rescaleUi(float scale) {
+  scale = std::clamp(scale, 0.5f, 4.f);
+  ImGuiIO& io = ImGui::GetIO();
+  io.Fonts->Clear();                         // the glyph picture is rebuilt at the new size on the next frame (the renderer drops its copy of the old one)
+  loadFonts(scale);
+  { unsigned char* px = nullptr; int w = 0, h = 0; io.Fonts->GetTexDataAsRGBA32(&px, &w, &h); }   // build it now, so the next frame never sees a half-empty atlas
+  ImGuiStyle fresh;                          // start from the defaults so repeated changes do not pile up
+  ImGui::GetStyle() = fresh;
+  applyTheme();
+  ImGui::GetStyle().ScaleAllSizes(scale);
 }
 
 void App::applyTheme() {

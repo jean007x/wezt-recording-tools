@@ -1,6 +1,7 @@
 // Wezt Recording Tools: desktop application (GLFW window, OpenGL 3 drawing, Dear ImGui).
 // The loop sleeps until an event arrives unless something is moving, so an idle session costs
 // almost no CPU.
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -126,6 +127,8 @@ int main(int argc, char** argv) {
   wezt::ui::App::loadFonts(sx);
   wezt::ui::App::applyTheme();
   ImGui::GetStyle().ScaleAllSizes(sx);
+  static float pendingScale = 0.f, currentScale = sx;
+  glfwSetWindowContentScaleCallback(window, [](GLFWwindow*, float x, float) { pendingScale = x; });   // the window moved to a monitor of another density
   ImGui_ImplGlfw_InitForOpenGL(window, true);
   ImGui_ImplOpenGL3_Init(glsl);
   {
@@ -178,6 +181,12 @@ int main(int argc, char** argv) {
     if (!prefs.introEnabled) openStudio();
     while (!glfwWindowShouldClose(window) && !(appPtr && appPtr->wantsQuit())) {
       if (intro.active() || (appPtr && appPtr->animating())) glfwPollEvents(); else glfwWaitEventsTimeout(0.25);
+      if (pendingScale > 0.f && std::fabs(pendingScale - currentScale) > 0.01f) {
+        currentScale = pendingScale;
+        wezt::ui::App::rescaleUi(currentScale);
+        ImGui_ImplOpenGL3_DestroyFontsTexture();
+      }
+      pendingScale = 0.f;
       ImGui_ImplOpenGL3_NewFrame();
       ImGui_ImplGlfw_NewFrame();
       ImGui::NewFrame();

@@ -26,6 +26,9 @@ int App::pitchEditorAnalyze() {
       buf.channel(0)[i] = s / static_cast<float>(c.audio->channels);
     }
     pitchNotes_ = music::detectPitchNotes(buf, session_->sampleRate());
+    pitchLen_ = buf.frames; pitchSel_ = -1;
+    pitchWave_.assign(512, 0.f);                                         // a coarse waveform for the note view
+    for (std::size_t i = 0; i < buf.frames; ++i) { float& w = pitchWave_[i * pitchWave_.size() / buf.frames]; w = std::max(w, std::fabs(buf.channel(0)[i])); }
     setStatus(pitchNotes_.empty() ? "No notes found: this works on one clear voice or instrument at a time" : "Found " + std::to_string(pitchNotes_.size()) + " notes");
     return static_cast<int>(pitchNotes_.size());
   }
@@ -36,6 +39,17 @@ int App::pitchEditorAnalyze() {
 void App::pitchEditorSnap(int root, bool minor, bool chromatic, double strength) {
   if (chromatic) music::snapPitchNotesChromatic(pitchNotes_, strength);
   else music::snapPitchNotes(pitchNotes_, music::Key{root, minor ? music::Mode::Minor : music::Mode::Major}, strength);
+}
+
+void App::pitchEditorDrag(std::size_t i, double dSeconds, double dSemitones, bool snapSemitone) {
+  if (i >= pitchNotes_.size()) return;
+  auto& n = pitchNotes_[i];
+  const double rate = session_->sampleRate();
+  double target = n.midi + n.shift + dSemitones;
+  if (snapSemitone) target = std::round(target);
+  n.shift = std::clamp(target - n.midi, -24.0, 24.0);
+  const long long lo = -static_cast<long long>(n.start), hi = static_cast<long long>(pitchLen_) - static_cast<long long>(n.end);
+  n.moveFrames = std::clamp(n.moveFrames + static_cast<long long>(std::llround(dSeconds * rate)), lo, std::max(lo, hi));
 }
 
 void App::pitchEditorReset() { for (auto& n : pitchNotes_) { n.shift = 0; n.straighten = 0; n.gainDb = 0; n.moveFrames = 0; n.lengthRatio = 1.0; } }
@@ -72,7 +86,54 @@ void App::drawPitchEditor() {
   ImGui::EndDisabled();
   if (pitchNotes_.empty()) { ImGui::TextDisabled("No notes yet."); return; }
   const double rate = session_->sampleRate();
-  if (ImGui::BeginTable("##pn", 8, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp, ImVec2(0, 0))) {
+  {  // the notes over the clip: drag a note up or down to change its pitch, left or right to move it (hold Shift to snap pitch to semitones)
+    const float h = 190.f;
+    const ImVec2 p0 = ImGui::GetCursorScreenPos();
+    const float w = std::max(200.f, ImGui::GetContentRegionAvail().x);
+    ImGui::InvisibleButton("##pnview", ImVec2(w, h));
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(p0, ImVec2(p0.x + w, p0.y + h), IM_COL32(24, 26, 32, 255));
+    const double dur = std::max(1.0, static_cast<double>(pitchLen_));
+    double lo = 1e9, hi = -1e9;
+    for (const auto& n : pitchNotes_) { lo = std::min({lo, n.midi, n.targetMidi()}); hi = std::max({hi, n.midi, n.targetMidi()}); }
+    lo = std::floor(lo) - 2; hi = std::ceil(hi) + 2;
+    auto xOf = [&](double frames) { return p0.x + static_cast<float>(frames / dur) * w; };
+    auto yOf = [&](double midi) { return p0.y + h - static_cast<float>((midi - lo) / (hi - lo)) * h; };
+    for (int m = static_cast<int>(lo); m <= static_cast<int>(hi); ++m) dl->AddLine(ImVec2(p0.x, yOf(m)), ImVec2(p0.x + w, yOf(m)), (m % 12 == 0) ? IM_COL32(70, 74, 86, 255) : IM_COL32(40, 43, 52, 255));
+    for (std::size_t i = 0; i < pitchWave_.size(); ++i) {
+      const float x = p0.x + static_cast<float>(i) / static_cast<float>(pitchWave_.size()) * w, a = std::min(1.f, pitchWave_[i] * 2.f) * h * 0.25f;
+      dl->AddLine(ImVec2(x, p0.y + h - 2 - a), ImVec2(x, p0.y + h - 2), IM_COL32(90, 110, 140, 120));
+    }
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    const bool hovered = ImGui::IsItemHovered();
+    if (ImGui::IsItemActivated()) {                                      // pick the note under the pointer
+      pitchSel_ = -1;
+      for (std::size_t i = 0; i < pitchNotes_.size(); ++i) {
+        const auto& n = pitchNotes_[i];
+        const float x0 = xOf(static_cast<double>(n.start) + n.moveFrames), x1 = xOf(static_cast<double>(n.end) + n.moveFrames), y = yOf(n.targetMidi());
+        if (mouse.x >= x0 && mouse.x <= x1 && std::fabs(mouse.y - y) <= 9.f) pitchSel_ = static_cast<int>(i);
+      }
+    }
+    if (ImGui::IsItemActive() && pitchSel_ >= 0 && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.f)) {
+      const ImVec2 d = ImGui::GetIO().MouseDelta;
+      const double semisPerPx = (hi - lo) / h;
+      pitchDragSemis_ += -d.y * semisPerPx;
+      const bool snap = ImGui::GetIO().KeyShift;
+      if (snap) { const double whole = std::round(pitchDragSemis_); if (whole != 0) { pitchEditorDrag(static_cast<std::size_t>(pitchSel_), d.x / w * dur / rate, whole, true); pitchDragSemis_ -= whole; } else pitchEditorDrag(static_cast<std::size_t>(pitchSel_), d.x / w * dur / rate, 0, false); }
+      else { pitchEditorDrag(static_cast<std::size_t>(pitchSel_), d.x / w * dur / rate, -d.y * semisPerPx, false); pitchDragSemis_ = 0; }
+    }
+    if (!ImGui::IsItemActive()) pitchDragSemis_ = 0;
+    for (std::size_t i = 0; i < pitchNotes_.size(); ++i) {
+      const auto& n = pitchNotes_[i];
+      const bool sel = static_cast<int>(i) == pitchSel_;
+      const bool edited = std::fabs(n.shift) >= 0.005 || n.moveFrames != 0;
+      if (edited) dl->AddRect(ImVec2(xOf(static_cast<double>(n.start)), yOf(n.midi) - 4), ImVec2(xOf(static_cast<double>(n.end)), yOf(n.midi) + 4), IM_COL32(150, 150, 160, 120));   // where it was
+      const float x0 = xOf(static_cast<double>(n.start) + n.moveFrames), x1 = std::max(x0 + 3.f, xOf(static_cast<double>(n.end) + n.moveFrames)), y = yOf(n.targetMidi());
+      dl->AddRectFilled(ImVec2(x0, y - 5), ImVec2(x1, y + 5), sel ? IM_COL32(255, 190, 70, 255) : edited ? IM_COL32(110, 200, 150, 255) : IM_COL32(100, 160, 240, 255), 3.f);
+    }
+    if (hovered) ImGui::SetTooltip("Drag a note: up/down = pitch, left/right = time. Shift snaps pitch to semitones.");
+  }
+  if (ImGui::BeginTable("##pn", 8, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp, ImVec2(0, 160))) {
     ImGui::TableSetupColumn("#", 0, 0.4f); ImGui::TableSetupColumn("At", 0, 0.8f); ImGui::TableSetupColumn("Note", 0, 1.f);
     ImGui::TableSetupColumn("Pitch (semitones)", 0, 2.f); ImGui::TableSetupColumn("Straighten", 0, 1.5f);
     ImGui::TableSetupColumn("Level (dB)", 0, 1.5f); ImGui::TableSetupColumn("Time (ms)", 0, 1.5f); ImGui::TableSetupColumn("Length", 0, 1.5f);
