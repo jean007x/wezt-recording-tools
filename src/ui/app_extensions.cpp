@@ -33,6 +33,7 @@ void App::registerBuiltInExtensions() {
   registerExtension({"partners", "Partner Libraries", "Splice, Soundly, Pro Sound Effects and your own folders; online search of Freesound and Openverse.", [](App& a) { a.drawPartners(); }});
   registerExtension({"folders", "Routing Folders", "Fold tracks into a folder with its own fader and mute; the tracks are routed through it.", [](App& a) { a.drawRoutingFolders(); }});
   registerExtension({"workspace", "Workspace", "Find audio files in your sound folders, partner folders and this project: length, rate, channels, search, preview, place.", [](App& a) { a.drawWorkspace(); }});
+  registerExtension({"pitch", "Pitch Editor", "Move single notes of a monophonic clip, snap them to a key, or straighten vibrato (formants kept).", [](App& a) { a.drawPitchEditor(); }});
   registerExtension({"interchange", "Interchange", "OpenTimelineIO and EDL (CMX3600) import and export of the arrangement.", [](App& a) { a.drawInterchange(); }});
   registerExtension({"library", "Sound Library", "Audio files from folders you choose: search, audition, put on a track.", [](App& a) { a.drawSoundLibrary(); }});
 }

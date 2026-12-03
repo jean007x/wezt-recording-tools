@@ -780,6 +780,44 @@ int main() {
     app.openExtension("workspace", false);
     std::filesystem::remove_all(dir);
   }
+  {  // Pitch Editor: analyze a clip of three sung-like notes, move one, snap, apply
+    App app;
+    frames(app);
+    auto& s = app.session();
+    app.execute(Command::AddTrack);
+    const auto t = app.selectedTrack();
+    auto buf = std::make_shared<AudioBuffer>(1, 48000 * 2);
+    const double hz[3] = {220.0, 261.63 * 1.0175, 329.63};
+    for (int k = 0; k < 3; ++k) {
+      double ph = 0;
+      const std::size_t a0 = static_cast<std::size_t>(48000 * (0.1 + 0.6 * k)), n = 24000;
+      for (std::size_t i = 0; i < n; ++i) {
+        ph += 6.2831853 * hz[k] / 48000.0;
+        const float env = static_cast<float>(std::min({1.0, i / 3000.0, (n - i) / 3000.0}));
+        buf->channel(0)[a0 + i] = env * 0.3f * static_cast<float>(std::sin(ph) + 0.5 * std::sin(2 * ph) + 0.3 * std::sin(3 * ph));
+      }
+    }
+    session::Clip c; c.audio = buf; c.start = 0; c.length = 48000 * 2; c.name = "sung";
+    const int id = s.addClip(t, c);
+    app.selectTrack(t);
+    app.selectClip(t, id);
+    CHECK(app.pitchEditorAnalyze() == 3);
+    CHECK(!app.pitchEditorApply());                                   // nothing changed yet
+    app.pitchEditorSnap(0, false, false, 1.0);                        // C major: the sharp C4 goes to C
+    CHECK(std::fabs(app.pitchNotes()[1].targetMidi() - 60.0) < 1e-9);
+    app.pitchNotes()[2].shift = 2.0;
+    app.openExtension("pitch");
+    frames(app, 3);
+    CHECK(app.pitchEditorApply());
+    const auto list = s.track(t)->source->playlist();
+    CHECK(list.size() == 1 && list[0].audio && list[0].file.find("pitch") != std::string::npos);
+    app.selectClip(t, list[0].id);
+    CHECK(app.pitchEditorAnalyze() == 3);
+    CHECK(std::fabs(app.pitchNotes()[1].midi - 60.0) < 0.3 && std::fabs(app.pitchNotes()[2].midi - 66.0) < 0.35);
+    app.pitchEditorReset();
+    CHECK(!app.pitchEditorApply());
+    app.openExtension("pitch", false);
+  }
   {  // Interchange: OTIO and EDL export, then import into the same project; media found by name; missing media stays as an offline clip
     App app;
     frames(app);

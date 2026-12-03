@@ -1,0 +1,108 @@
+#include <cmath>
+#include <cstdio>
+#include <vector>
+
+#include "music/audio_to_midi.h"
+#include "music/note_edit.h"
+
+using namespace wezt;
+using namespace wezt::music;
+static int g_fail = 0;
+#define CHECK(c) do { if (!(c)) { std::fprintf(stderr, "FAIL %s:%d %s\n", __FILE__, __LINE__, #c); ++g_fail; } } while (0)
+
+static const double SR = 48000;
+// A voice-like tone: a few harmonics, optional vibrato (cents depth, 5.5 Hz).
+static void tone(AudioBuffer& b, std::size_t at, std::size_t n, double hz, double vibCents = 0) {
+  double ph = 0;
+  for (std::size_t i = 0; i < n && at + i < b.frames; ++i) {
+    const double t = static_cast<double>(i) / SR;
+    const double f = hz * std::pow(2.0, vibCents / 1200.0 * std::sin(2 * M_PI * 5.5 * t));
+    ph += 2 * M_PI * f / SR;
+    const float env = static_cast<float>(std::min({1.0, t * 80, (static_cast<double>(n - i) / SR) * 80}));
+    b.channel(0)[at + i] = env * 0.3f * static_cast<float>(std::sin(ph) + 0.5 * std::sin(2 * ph) + 0.3 * std::sin(3 * ph) + 0.15 * std::sin(4 * ph));
+  }
+}
+// Median detected pitch (midi) in [a, b) samples.
+static double pitchIn(const AudioBuffer& b, std::size_t a, std::size_t e) {
+  std::vector<double> m;
+  for (const auto& f : trackPitch(b, SR)) if (f.hz > 0 && f.confidence > 0.5 && f.time * SR >= a && f.time * SR < e) m.push_back(69 + 12 * std::log2(f.hz / 440.0));
+  if (m.empty()) return 0;
+  std::sort(m.begin(), m.end());
+  return m[m.size() / 2];
+}
+
+int main() {
+  AudioBuffer a(1, static_cast<std::size_t>(SR * 2.4));
+  const std::size_t N = static_cast<std::size_t>(SR * 0.6);
+  tone(a, static_cast<std::size_t>(SR * 0.1), N, 220.0);                       // A3
+  tone(a, static_cast<std::size_t>(SR * 0.8), N, 261.63 * std::pow(2.0, 0.3 / 12));   // C4, 30 cents sharp
+  tone(a, static_cast<std::size_t>(SR * 1.5), N, 329.63, 40.0);                // E4 with vibrato
+  auto notes = detectPitchNotes(a, SR);
+  CHECK(notes.size() == 3);
+  if (notes.size() == 3) {
+    CHECK(std::fabs(notes[0].midi - 57.0) < 0.25 && std::fabs(notes[1].midi - 60.3) < 0.25 && std::fabs(notes[2].midi - 64.0) < 0.3);
+    CHECK(notes[0].start < notes[1].start && notes[0].end <= notes[1].start && notes[1].end <= notes[2].start);
+    CHECK(std::llabs(static_cast<long long>(notes[1].start) - static_cast<long long>(SR * 0.8)) < static_cast<long long>(SR * 0.05));
+
+    // no edits: bit-exact copy
+    auto same = applyPitchNotes(a, SR, notes);
+    bool exact = same.frames == a.frames;
+    for (std::size_t i = 0; exact && i < a.frames; ++i) exact = same.channel(0)[i] == a.channel(0)[i];
+    CHECK(exact);
+
+    // move the middle note up two semitones; neighbours and the gaps stay
+    auto edited = notes; edited[1].shift = 2.0;
+    auto r = applyPitchNotes(a, SR, edited);
+    CHECK(r.frames == a.frames && r.channels == 1);
+    const std::size_t m0 = notes[1].start + static_cast<std::size_t>(SR * 0.1), m1 = notes[1].end - static_cast<std::size_t>(SR * 0.1);
+    std::printf("mid note pitch %.3f (want 62.3)\n", pitchIn(r, m0, m1));
+    CHECK(std::fabs(pitchIn(r, m0, m1) - (60.3 + 2.0)) < 0.35);
+    CHECK(std::fabs(pitchIn(r, notes[0].start + 4000, notes[0].end - 4000) - 57.0) < 0.25);
+    bool outsideSame = true;
+    for (std::size_t i = 0; i < notes[1].start; ++i) if (r.channel(0)[i] != a.channel(0)[i]) { outsideSame = false; break; }
+    for (std::size_t i = notes[1].end; i < a.frames; ++i) if (r.channel(0)[i] != a.channel(0)[i]) { outsideSame = false; break; }
+    CHECK(outsideSame);
+    double peak = 0; for (std::size_t i = 0; i < r.frames; ++i) peak = std::max(peak, static_cast<double>(std::fabs(r.channel(0)[i])));
+    CHECK(peak > 0.2 && peak < 1.0);
+
+    // snap to C major: 60.3 -> 60, 57 stays A (in key), 64 stays
+    auto snapped = notes; snapPitchNotes(snapped, Key{0, Mode::Major});
+    CHECK(std::fabs(snapped[1].targetMidi() - 60.0) < 1e-9 && std::fabs(snapped[0].shift) < 0.26 && std::fabs(snapped[2].shift) < 0.3);
+    auto half = notes; snapPitchNotes(half, Key{0, Mode::Major}, 0.5);
+    CHECK(std::fabs(half[1].shift - (60.0 - notes[1].midi) * 0.5) < 1e-9);
+    // C# is out of C major: a note at 61.2 goes to 62 (D) or 60 (C) -- the nearer, 62? 61.2 is 1.2 from C and 0.8 from D
+    std::vector<PitchNote> one(1); one[0].midi = 61.2; snapPitchNotes(one, Key{0, Mode::Major}); CHECK(std::fabs(one[0].targetMidi() - 62.0) < 1e-9);
+    snapPitchNotesChromatic(one); CHECK(std::fabs(one[0].targetMidi() - 61.0) < 1e-9);
+
+    // straighten: vibrato of the third note shrinks
+    auto spread = [&](const AudioBuffer& b) {
+      std::vector<double> m;
+      for (const auto& f : trackPitch(b, SR)) if (f.hz > 0 && f.confidence > 0.5 && f.time * SR >= notes[2].start + 3000 && f.time * SR < notes[2].end - 3000) m.push_back(69 + 12 * std::log2(f.hz / 440.0));
+      if (m.size() < 5) return 99.0;
+      std::sort(m.begin(), m.end());
+      return m[m.size() * 9 / 10] - m[m.size() / 10];
+    };
+    auto st = notes; st[2].straighten = 1.0;
+    auto rs = applyPitchNotes(a, SR, st);
+    const double before = spread(a), after = spread(rs);
+    CHECK(before > 0.4);
+    CHECK(after < before * 0.6);
+    std::printf("vibrato spread %.2f -> %.2f semitones\n", before, after);
+  }
+
+  // edge cases: silence, tiny buffer, stereo keeps channels, out-of-range notes ignored
+  AudioBuffer sil(1, 48000);
+  CHECK(detectPitchNotes(sil, SR).empty());
+  AudioBuffer tiny(1, 10);
+  CHECK(detectPitchNotes(tiny, SR).empty());
+  AudioBuffer st(2, 48000);
+  tone(st, 0, 48000, 200.0);
+  std::copy(st.channel(0), st.channel(0) + 48000, st.channel(1));
+  std::vector<PitchNote> bogus(2);
+  bogus[0].start = 40000; bogus[0].end = 90000; bogus[0].shift = 1; bogus[0].hz = 200;       // runs past the end
+  bogus[1].start = 100000; bogus[1].end = 200000; bogus[1].shift = 1;                         // wholly outside
+  auto rb = applyPitchNotes(st, SR, bogus);
+  CHECK(rb.channels == 2 && rb.frames == 48000);
+  if (g_fail == 0) std::puts("note edit tests passed");
+  return g_fail ? 1 : 0;
+}

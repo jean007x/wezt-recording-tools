@@ -1,0 +1,37 @@
+#pragma once
+// Note-level pitch editing of a monophonic recording (one voice or instrument, one note at a time), in the spirit of Melodyne's main
+// modes but much simpler: the recording is cut into notes by pitch tracking, and each note can be moved up or down (any number of semitones,
+// fractions allowed), straightened (its pitch drift and vibrato pulled toward the note's centre), or left alone. Pitch is moved with
+// PSOLA, so a voice keeps its formants. Everything stays on this computer.
+// Limits: one voice at a time (no chords), shifts of about +-7 semitones sound natural, and note timing and level are not editable here.
+// This is not ARA (a proprietary host interface) and it does not match Melodyne's polyphonic or per-partial editing.
+#include <cstddef>
+#include <vector>
+
+#include "engine/audio_buffer.h"
+#include "music/theory.h"
+
+namespace wezt::music {
+
+struct PitchNote {
+  std::size_t start = 0, end = 0;   // frames in the recording, [start, end)
+  double midi = 0;                  // detected pitch (fractional MIDI note number; 69 = A4 = 440 Hz)
+  double hz = 0;                    // the same in Hz (the median over the note)
+  double shift = 0;                 // edit: semitones to move the note (fractions allowed)
+  double straighten = 0;            // edit: 0 keeps the natural drift and vibrato, 1 flattens it onto the note's centre
+  double targetMidi() const { return midi + shift; }
+};
+
+// Cuts a recording into notes. A note ends at silence or when the pitch moves more than about 70 cents from the note's centre for a while.
+std::vector<PitchNote> detectPitchNotes(const AudioBuffer& audio, double sampleRate, double minNoteMs = 70.0);
+
+// Sets each note's shift so it lands on the nearest note of the key (strength 1) or part of the way there (0..1).
+void snapPitchNotes(std::vector<PitchNote>& notes, const Key& key, double strength = 1.0);
+// Sets each note's shift so it lands on the nearest semitone (chromatic), strength as above.
+void snapPitchNotesChromatic(std::vector<PitchNote>& notes, double strength = 1.0);
+
+// The recording with every edited note re-pitched; untouched notes and everything between notes are left exactly as they were. Same length
+// and channel count. `notes` must come from detectPitchNotes on this recording (their positions are used as given).
+AudioBuffer applyPitchNotes(const AudioBuffer& audio, double sampleRate, const std::vector<PitchNote>& notes);
+
+}  // namespace wezt::music
