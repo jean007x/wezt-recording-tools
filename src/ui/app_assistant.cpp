@@ -6,6 +6,7 @@
 #include "imgui.h"
 #include "misc/cpp/imgui_stdlib.h"
 #include "ui/app.h"
+#include "ui/style.h"
 #include "ai/producer.h"
 #include "ai/tutor.h"
 #include "agent/semantics.h"
@@ -90,7 +91,7 @@ void App::stripSilenceSelected() {
 // ---------------------------------------------------------------------------------------------
 // Memory Locations
 void App::drawMemoryWindow() {
-  ImGui::SetNextWindowSize(ImVec2(620, 300), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSize(ImVec2(style::px(620.f), style::px(300.f)), ImGuiCond_FirstUseEver);
   if (!ImGui::Begin("Memory Locations", &showMemory_)) { ImGui::End(); return; }
   auto& mem = session_->memory();
   if (ImGui::Button("Add at cursor")) {
@@ -118,13 +119,13 @@ void App::drawMemoryWindow() {
       ImGui::PushID(m.number);
       ImGui::TableNextRow();
       ImGui::TableNextColumn(); ImGui::Text("%d", m.number);
-      ImGui::TableNextColumn(); ImGui::SetNextItemWidth(-1); ImGui::InputText("##n", &mp->name);
+      ImGui::TableNextColumn(); ImGui::SetNextItemWidth(-style::px(1.f)); ImGui::InputText("##n", &mp->name);
       ImGui::TableNextColumn();
       {
         const double sec = static_cast<double>(m.start) / session_->sampleRate();
         ImGui::Text("%d:%05.2f", static_cast<int>(sec / 60.0), sec - 60.0 * static_cast<int>(sec / 60.0));
       }
-      ImGui::TableNextColumn(); ImGui::SetNextItemWidth(-1); ImGui::InputText("##c", &mp->comment);
+      ImGui::TableNextColumn(); ImGui::SetNextItemWidth(-style::px(1.f)); ImGui::InputText("##c", &mp->comment);
       ImGui::TableNextColumn();
       if (ImGui::SmallButton("Go")) {
         engine_->transport().locate(m.start);
@@ -339,7 +340,7 @@ std::string App::assistantSay(const std::string& text) {
 }
 
 void App::drawAssistantWindow() {
-  ImGui::SetNextWindowSize(ImVec2(560, 520), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSize(ImVec2(style::px(560.f), style::px(520.f)), ImGuiCond_FirstUseEver);
   if (!ImGui::Begin("Assistant (runs on this computer)", &showAssistant_)) { ImGui::End(); return; }
   ai::Assistant& as = assistant();
   if (chat_.empty()) chat_.push_back({false, "Hi. I measure your music, learn how you mix and master, and can match a reference you give me. Everything stays on this computer. Say \"help\" to see what I can do."});
@@ -353,7 +354,7 @@ void App::drawAssistantWindow() {
   }
   if (chatScroll_) { ImGui::SetScrollHereY(1.f); chatScroll_ = false; }
   ImGui::EndChild();
-  ImGui::SetNextItemWidth(-70.f);
+  ImGui::SetNextItemWidth(-style::px(70.f));
   bool send = ImGui::InputText("##in", &chatInput_, ImGuiInputTextFlags_EnterReturnsTrue);
   ImGui::SameLine();
   send = ImGui::Button("Send", ImVec2(60.f, 0)) || send;
@@ -364,7 +365,7 @@ void App::drawAssistantWindow() {
     ImGui::SetKeyboardFocusHere(-1);
   }
   // optional local language model, loopback only
-  ImGui::SetNextItemWidth(90.f);
+  ImGui::SetNextItemWidth(style::px(90.f));
   ImGui::InputInt("local model port", &llmPort_, 0, 0);
   ImGui::SameLine();
   if (ImGui::Checkbox("use it for open chat", &llmOn_)) {

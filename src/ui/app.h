@@ -212,6 +212,7 @@ class App {
   int pitchSelected() const { return pitchSel_; }
   bool pitchEditorSplit(std::size_t note, long long atFrame = -1);   // cut a note in two (default: in the middle); the halves are measured again
   bool pitchEditorMerge(std::size_t note);                            // join a note with the next one
+  void pitchEditorSetLevel(std::size_t note, double db);   // what dragging a note's level bar does (limited to -24..+12 dB)
   void pitchEditorReset();
   bool editPitchOfSelection();      // the clip menu's "Edit pitch of notes...": opens the Pitch Editor and analyzes the selected clip
   bool previewPitchEdit(bool on);   // plays the edited clip on a throwaway track (sentinel 96) until stopped
@@ -470,7 +471,7 @@ class App {
   StemState stemState_ = StemState::Idle; std::string stemMessage_; music::StemSet stemSet_; std::int64_t stemStart_ = 0; std::string stemName_;
   struct StemResult { bool ok = false; std::string message; music::StemSet set; };
   std::future<StemResult> stemFuture_; int stemPreviewIdx_ = -1; session::TrackId stemPreviewTrack_ = -1; std::vector<session::TrackId> stemSoloAside_;
-  std::vector<music::PitchNote> pitchNotes_; std::vector<float> pitchWave_; AudioBuffer pitchAudio_; std::size_t pitchLen_ = 0; int pitchSel_ = -1; double pitchDragSemis_ = 0; session::TrackId pitchClipTrack_ = -1; int pitchClipId_ = -1;
+  std::vector<music::PitchNote> pitchNotes_; std::vector<float> pitchWave_; AudioBuffer pitchAudio_; std::size_t pitchLen_ = 0; int pitchSel_ = -1, pitchLevelSel_ = -1; double pitchDragSemis_ = 0; session::TrackId pitchClipTrack_ = -1; int pitchClipId_ = -1;
   std::vector<std::string> interchangeWarnings_; std::string interchangeReport_, interchangePath_; int interchangeFps_ = 25;
   std::vector<library::WsEntry> workspace_; std::string wsQuery_; int wsSort_ = 0; bool wsAsc_ = true; std::string wsSelected_;
   std::vector<std::string> libraryDirs_, libraryFiles_; std::string libraryFilter_; std::string libraryPreviewTrackName_;

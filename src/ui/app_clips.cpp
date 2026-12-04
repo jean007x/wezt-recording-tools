@@ -70,7 +70,7 @@ bool App::locateClip(TrackId t, int clip) {
 }
 
 void App::drawClipsWindow() {
-  ImGui::SetNextWindowSize(ImVec2(720, 420), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSize(ImVec2(style::px(720.f), style::px(420.f)), ImGuiCond_FirstUseEver);
   if (!ImGui::Begin("Clips and Playlists", &showClips_)) { ImGui::End(); return; }
   const double sr = session_->sampleRate();
   auto secs = [&](std::int64_t f) { char b[32]; const double s = static_cast<double>(f) / sr; std::snprintf(b, sizeof b, "%d:%05.2f", static_cast<int>(s / 60), s - 60.0 * static_cast<int>(s / 60)); return std::string(b); };
@@ -92,7 +92,7 @@ void App::drawClipsWindow() {
     ImGui::SameLine();
     if (ImGui::SmallButton("New (empty)")) { std::string n = "Take " + std::to_string(names.size() + 1); while (!session_->newPlaylist(selTrack_, n, false)) n += "'"; }
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(120);
+    ImGui::SetNextItemWidth(style::px(120.f));
     ImGui::InputText("##plname", &playlistInput_);
     ImGui::SameLine();
     if (ImGui::SmallButton("Rename live") && !playlistInput_.empty() && session_->renamePlaylist(selTrack_, live, playlistInput_)) playlistInput_.clear();
@@ -122,12 +122,12 @@ void App::drawClipsWindow() {
       if (ImGui::Selectable(r.trackName.c_str(), selected, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap)) locateClip(r.track, r.clip);
       ImGui::TableNextColumn();
       std::string nm = r.name == "(unnamed)" ? "" : r.name;
-      ImGui::SetNextItemWidth(-1);
+      ImGui::SetNextItemWidth(-style::px(1.f));
       if (ImGui::InputTextWithHint("##n", "(unnamed)", &nm, ImGuiInputTextFlags_EnterReturnsTrue)) renameClip(r.track, r.clip, nm);
       ImGui::TableNextColumn(); ImGui::TextUnformatted(secs(r.start).c_str());
       ImGui::TableNextColumn(); ImGui::TextUnformatted(secs(r.length).c_str());
       ImGui::TableNextColumn();
-      float g = r.gainDb; ImGui::SetNextItemWidth(-1);
+      float g = r.gainDb; ImGui::SetNextItemWidth(-style::px(1.f));
       if (ImGui::DragFloat("##g", &g, 0.1f, -60.f, 24.f, "%.1f")) setClipGainDb(r.track, r.clip, g);
       ImGui::TableNextColumn();
       bool m = r.muted; if (ImGui::Checkbox("mute", &m)) muteClip(r.track, r.clip, m);
@@ -148,7 +148,7 @@ void App::drawClipsWindow() {
 namespace wezt::ui {
 
 void App::drawClipFxWindow() {
-  ImGui::SetNextWindowSize(ImVec2(400, 470), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSize(ImVec2(style::px(400.f), style::px(470.f)), ImGuiCond_FirstUseEver);
   if (!ImGui::Begin("Clip Effects", &showClipFx_)) { ImGui::End(); return; }
   session::Track* tr = session_->track(selTrack_);
   const bool have = tr && selClip_ >= 0;
@@ -162,7 +162,7 @@ void App::drawClipFxWindow() {
       ImGui::SameLine(0, i == 0 ? 8.f : 3.f);
       const ImVec2 p = ImGui::GetCursorScreenPos();
       ImGui::PushID(i);
-      if (ImGui::InvisibleButton("##col", ImVec2(18, 16))) setClipColor(selTrack_, selClip_, i);
+      if (ImGui::InvisibleButton("##col", ImVec2(style::px(18.f), style::px(16.f)))) setClipColor(selTrack_, selClip_, i);
       ImGui::PopID();
       ImDrawList* dl = ImGui::GetWindowDrawList();
       dl->AddRectFilled(p, ImVec2(p.x + 18, p.y + 16), style::clipColor(i, style::trackColor(selTrack_)), 3.f);
@@ -191,7 +191,7 @@ void App::drawClipFxWindow() {
     run("rev", "Clip reversed", [](AudioBuffer& b, double, std::string*) { for (std::size_t c = 0; c < b.channels; ++c) std::reverse(b.channel(c), b.channel(c) + b.frames); return true; });
   if (ImGui::Button("Invert polarity", ImVec2(-1, 0)))
     run("inv", "Polarity inverted", [](AudioBuffer& b, double, std::string*) { for (std::size_t c = 0; c < b.channels; ++c) for (std::size_t i = 0; i < b.frames; ++i) b.channel(c)[i] = -b.channel(c)[i]; return true; });
-  ImGui::SetNextItemWidth(160);
+  ImGui::SetNextItemWidth(style::px(160.f));
   ImGui::SliderFloat("##fxgain", &clipFxGainDb_, -24.f, 24.f, "%.1f dB");
   ImGui::SameLine();
   if (ImGui::Button("Apply gain")) {
@@ -202,7 +202,7 @@ void App::drawClipFxWindow() {
   ImGui::TextDisabled("Time and pitch (Elastic Audio)");
   {
     const char* modes[] = {"Polyphonic", "Rhythmic", "Monophonic", "Varispeed (pitch follows)"};
-    ImGui::SetNextItemWidth(200);
+    ImGui::SetNextItemWidth(style::px(200.f));
     ImGui::Combo("mode##fxm", &clipFxMode_, modes, 4);
     const auto mode = static_cast<dsp::ElasticMode>(clipFxMode_);
     auto stretch = [&](double ratio, const char* done) {
@@ -213,16 +213,16 @@ void App::drawClipFxWindow() {
         return true;
       }, true);
     };
-    ImGui::SetNextItemWidth(160);
+    ImGui::SetNextItemWidth(style::px(160.f));
     ImGui::SliderFloat("##fxst", &clipFxStretchPct_, 25.f, 400.f, "length %.0f %%");
     ImGui::SameLine();
     if (ImGui::Button("Stretch")) stretch(static_cast<double>(clipFxStretchPct_) / 100.0, "Clip stretched");
-    ImGui::SetNextItemWidth(100);
+    ImGui::SetNextItemWidth(style::px(100.f));
     ImGui::DragFloat("##fxbpm", &clipFxSrcBpm_, 0.5f, 30.f, 300.f, "%.1f bpm");
     ImGui::SameLine();
     if (ImGui::Button("Fit to project tempo")) stretch(static_cast<double>(clipFxSrcBpm_) / static_cast<double>(std::max(20.f, tempo_)), "Clip fitted to the project tempo");
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("The clip was played at the tempo on the left; stretch it to the project tempo, same pitch.");
-    ImGui::SetNextItemWidth(160);
+    ImGui::SetNextItemWidth(style::px(160.f));
     ImGui::SliderFloat("##fxsemi", &clipFxSemis_, -12.f, 12.f, "%.1f semitones");
     ImGui::SameLine();
     if (ImGui::Button("Shift pitch")) {
@@ -331,7 +331,7 @@ void App::drawOfflineEffectPanel(bool have) {
   for (const auto& e : instruments::builtinPlugins()) if (!e.second) names.push_back(e.first);
   if (names.empty()) return;
   offlineFxIndex_ = std::clamp(offlineFxIndex_, 0, static_cast<int>(names.size()) - 1);
-  ImGui::SetNextItemWidth(220);
+  ImGui::SetNextItemWidth(style::px(220.f));
   if (ImGui::BeginCombo("##offfx", names[static_cast<std::size_t>(offlineFxIndex_)].c_str())) {
     for (std::size_t i = 0; i < names.size(); ++i) if (ImGui::Selectable(names[i].c_str(), static_cast<int>(i) == offlineFxIndex_)) { offlineFxIndex_ = static_cast<int>(i); offlineFxParams_.clear(); }
     ImGui::EndCombo();
@@ -345,7 +345,7 @@ void App::drawOfflineEffectPanel(bool have) {
   for (std::size_t i = 0; i < infos.size(); ++i) {
     float v = offlineFxParams_[i];
     const std::string text = probe ? probe->parameterText(infos[i].id, static_cast<double>(v)) : std::string();
-    ImGui::SetNextItemWidth(170);
+    ImGui::SetNextItemWidth(style::px(170.f));
     ImGui::PushID(static_cast<int>(i));
     if (ImGui::SliderFloat(infos[i].name.c_str(), &v, 0.f, 1.f, text.empty() ? "%.2f" : text.c_str())) offlineFxParams_[i] = v;
     ImGui::PopID();
@@ -440,22 +440,22 @@ bool App::trimClipEdgeNoUndo(session::TrackId trackId, int clipId, bool startEdg
 }
 
 void App::drawSpecialPasteWindow() {
-  ImGui::SetNextWindowSize(ImVec2(330, 190), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSize(ImVec2(style::px(330.f), style::px(190.f)), ImGuiCond_FirstUseEver);
   if (!ImGui::Begin("Special Paste", &showSpecialPaste_)) { ImGui::End(); return; }
   ImGui::TextDisabled(clipboard_.empty() ? "The clipboard is empty: copy a clip or a range first." : "Pastes at the playhead on the selected track.");
-  ImGui::SetNextItemWidth(120); ImGui::InputInt("copies", &specialRepeats_);
+  ImGui::SetNextItemWidth(style::px(120.f)); ImGui::InputInt("copies", &specialRepeats_);
   specialRepeats_ = std::clamp(specialRepeats_, 1, 200);
-  ImGui::SetNextItemWidth(120); ImGui::InputDouble("gap (s)", &specialGap_, 0.1, 1.0, "%.3f");
+  ImGui::SetNextItemWidth(style::px(120.f)); ImGui::InputDouble("gap (s)", &specialGap_, 0.1, 1.0, "%.3f");
   specialGap_ = std::max(0.0, specialGap_);
   ImGui::Checkbox("Merge with what is underneath", &specialMerge_);
   ImGui::BeginDisabled(clipboard_.empty());
-  if (ImGui::Button("Paste", ImVec2(100, 0))) pasteSpecial(specialRepeats_, specialGap_, specialMerge_);
+  if (ImGui::Button("Paste", ImVec2(style::px(100.f), style::px(0.f)))) pasteSpecial(specialRepeats_, specialGap_, specialMerge_);
   ImGui::EndDisabled();
   ImGui::End();
 }
 
 void App::drawSpotWindow() {
-  ImGui::SetNextWindowSize(ImVec2(340, 210), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSize(ImVec2(style::px(340.f), style::px(210.f)), ImGuiCond_FirstUseEver);
   if (!ImGui::Begin("Spot", &showSpot_)) { ImGui::End(); return; }
   const session::Track* t = session_->track(spotTrack_);
   const session::Clip* clip = nullptr;
@@ -465,14 +465,14 @@ void App::drawSpotWindow() {
   const double sr = session_->sampleRate();
   ImGui::Text("%s", clip->name.empty() ? "clip" : clip->name.c_str());
   ImGui::TextDisabled("length %.3f s, now starts at %.3f s", static_cast<double>(clip->length) / sr, static_cast<double>(clip->start) / sr);
-  ImGui::SetNextItemWidth(140); ImGui::InputDouble("start (s)", &spotSeconds_, 0.01, 1.0, "%.3f");
+  ImGui::SetNextItemWidth(style::px(140.f)); ImGui::InputDouble("start (s)", &spotSeconds_, 0.01, 1.0, "%.3f");
   spotSeconds_ = std::max(0.0, spotSeconds_);
   if (ImGui::Button("Playhead")) spotSeconds_ = static_cast<double>(position()) / sr;
   ImGui::SameLine();
   if (ImGui::Button("Selection start")) spotSeconds_ = static_cast<double>(std::min(selStart_, selEnd_)) / sr;
   ImGui::SameLine();
   if (ImGui::Button("Session start")) spotSeconds_ = 0.0;
-  if (ImGui::Button("Spot", ImVec2(100, 0))) {
+  if (ImGui::Button("Spot", ImVec2(style::px(100.f), style::px(0.f)))) {
     if (spotClip(spotTrack_, spotClip_, static_cast<std::int64_t>(std::llround(spotSeconds_ * sr)))) setStatus("Clip spotted to " + std::to_string(spotSeconds_) + " s");
   }
   ImGui::End();
@@ -483,20 +483,20 @@ void App::drawSpotWindow() {
 namespace wezt::ui {
 
 void App::drawTimeOpsWindow() {
-  ImGui::SetNextWindowSize(ImVec2(360, 200), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSize(ImVec2(style::px(360.f), style::px(200.f)), ImGuiCond_FirstUseEver);
   if (!ImGui::Begin("Time Operations", &showTimeOps_)) { ImGui::End(); return; }
   const double sr = session_->sampleRate();
   ImGui::TextDisabled("Affects every track, its automation and the markers.");
-  ImGui::SetNextItemWidth(120); ImGui::InputDouble("length (s)", &timeOpsLen_, 0.1, 1.0, "%.3f");
+  ImGui::SetNextItemWidth(style::px(120.f)); ImGui::InputDouble("length (s)", &timeOpsLen_, 0.1, 1.0, "%.3f");
   timeOpsLen_ = std::max(0.0, timeOpsLen_);
   ImGui::SameLine();
   if (selEnd_ > selStart_ && ImGui::Button("Use selection")) timeOpsLen_ = static_cast<double>(selEnd_ - selStart_) / sr;
   const std::int64_t at = selEnd_ > selStart_ ? selStart_ : position();
-  if (ImGui::Button("Insert time", ImVec2(150, 0))) insertTime(at, static_cast<std::int64_t>(std::llround(timeOpsLen_ * sr)));
+  if (ImGui::Button("Insert time", ImVec2(style::px(150.f), style::px(0.f)))) insertTime(at, static_cast<std::int64_t>(std::llround(timeOpsLen_ * sr)));
   if (ImGui::IsItemHovered()) ImGui::SetTooltip("Opens a gap at the start of the selection (or at the playhead) and moves everything after it later.");
   ImGui::SameLine();
   ImGui::BeginDisabled(selEnd_ <= selStart_);
-  if (ImGui::Button("Cut time", ImVec2(150, 0))) cutTime(selStart_, selEnd_);
+  if (ImGui::Button("Cut time", ImVec2(style::px(150.f), style::px(0.f)))) cutTime(selStart_, selEnd_);
   ImGui::EndDisabled();
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("Removes the selected range from every track and closes the gap.");
   ImGui::End();
@@ -536,17 +536,17 @@ void App::scanBrowser() {
 }
 
 void App::drawBrowserWindow() {
-  ImGui::SetNextWindowSize(ImVec2(520, 360), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSize(ImVec2(style::px(520.f), style::px(360.f)), ImGuiCond_FirstUseEver);
   if (!ImGui::Begin("Project Browser", &showBrowser_)) { ImGui::End(); return; }
   char buf[512];
   std::snprintf(buf, sizeof buf, "%s", browserDir_.c_str());
-  ImGui::SetNextItemWidth(-70);
+  ImGui::SetNextItemWidth(-style::px(70.f));
   if (ImGui::InputText("##bdir", buf, sizeof buf, ImGuiInputTextFlags_EnterReturnsTrue)) setBrowserFolder(buf);
   else browserDir_ = buf;
   ImGui::SameLine();
   if (ImGui::Button("Scan")) scanBrowser();
   ImGui::TextDisabled("%zu sessions in this folder and the three levels below it. Double-click to open.", browserRows_.size());
-  if (ImGui::BeginChild("##brows", ImVec2(0, 0), true)) {
+  if (ImGui::BeginChild("##brows", ImVec2(style::px(0.f), style::px(0.f)), true)) {
     for (const auto& r : browserRows_) {
       char when[32] = "";
       const std::time_t tt = static_cast<std::time_t>(r.modified);
@@ -647,14 +647,14 @@ App::RenameResult App::batchRename(const edit::RenameSpec& spec, RenameScope sco
 }
 
 void App::drawBatchRenameWindow() {
-  ImGui::SetNextWindowSize(ImVec2(520, 440), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSize(ImVec2(style::px(520.f), style::px(440.f)), ImGuiCond_FirstUseEver);
   if (!ImGui::Begin("Batch Rename", &showBatchRename_)) { ImGui::End(); return; }
   edit::RenameSpec& sp = renameSpec_;
   auto field = [&](const char* label, int slot, std::string& dst) {
-    ImGui::SetNextItemWidth(220);
+    ImGui::SetNextItemWidth(style::px(220.f));
     if (ImGui::InputText(label, renameBuf_[slot], sizeof renameBuf_[slot])) dst = renameBuf_[slot];
   };
-  ImGui::SetNextItemWidth(200);
+  ImGui::SetNextItemWidth(style::px(200.f));
   ImGui::Combo("Clips", &renameScope_, "Selected track\0All tracks\0Inside the selected range\0");
   field("New name (replaces)", 0, sp.base);
   field("Find", 1, sp.find); ImGui::SameLine(); ImGui::Checkbox("Match case", &sp.matchCase);
@@ -662,11 +662,11 @@ void App::drawBatchRenameWindow() {
   field("Prefix", 3, sp.prefix);
   field("Suffix", 4, sp.suffix);
   int letters = static_cast<int>(sp.letters);
-  ImGui::SetNextItemWidth(120);
+  ImGui::SetNextItemWidth(style::px(120.f));
   if (ImGui::Combo("Letters", &letters, "Keep\0UPPER\0lower\0")) sp.letters = static_cast<edit::RenameSpec::Case>(letters);
   bool numbering = sp.numberStart >= 0;
   if (ImGui::Checkbox("Number", &numbering)) sp.numberStart = numbering ? 1 : -1;
-  if (numbering) { ImGui::SameLine(); ImGui::SetNextItemWidth(80); ImGui::InputInt("from", &sp.numberStart, 0); sp.numberStart = std::max(0, sp.numberStart); ImGui::SameLine(); ImGui::SetNextItemWidth(80); ImGui::InputInt("digits", &sp.numberDigits, 0); sp.numberDigits = std::clamp(sp.numberDigits, 1, 6); }
+  if (numbering) { ImGui::SameLine(); ImGui::SetNextItemWidth(style::px(80.f)); ImGui::InputInt("from", &sp.numberStart, 0); sp.numberStart = std::max(0, sp.numberStart); ImGui::SameLine(); ImGui::SetNextItemWidth(style::px(80.f)); ImGui::InputInt("digits", &sp.numberDigits, 0); sp.numberDigits = std::clamp(sp.numberDigits, 1, 6); }
   ImGui::Checkbox("Also rename the audio files on disk (cannot be undone)", &renameFiles_);
   const auto lines = batchRenamePreview(sp, static_cast<RenameScope>(renameScope_));
   ImGui::Separator();
@@ -676,7 +676,7 @@ void App::drawBatchRenameWindow() {
     if (lines.empty()) ImGui::TextDisabled("No clips in this scope.");
   }
   ImGui::EndChild();
-  if (ImGui::Button("Rename", ImVec2(120, 0))) batchRename(sp, static_cast<RenameScope>(renameScope_), renameFiles_);
+  if (ImGui::Button("Rename", ImVec2(style::px(120.f), style::px(0.f)))) batchRename(sp, static_cast<RenameScope>(renameScope_), renameFiles_);
   ImGui::SameLine(); ImGui::TextDisabled("%zu clip(s)", lines.size());
   ImGui::End();
 }

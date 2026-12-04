@@ -66,6 +66,10 @@ bool App::pitchEditorMerge(std::size_t i) {
   return true;
 }
 
+void App::pitchEditorSetLevel(std::size_t i, double db) {
+  if (i < pitchNotes_.size() && std::isfinite(db)) pitchNotes_[i].gainDb = std::clamp(db, -24.0, 12.0);
+}
+
 void App::pitchEditorReset() { for (auto& n : pitchNotes_) { n.shift = 0; n.straighten = 0; n.gainDb = 0; n.moveFrames = 0; n.lengthRatio = 1.0; } }
 
 bool App::editPitchOfSelection() {
@@ -192,6 +196,32 @@ void App::drawPitchEditor() {
       dl->AddRectFilled(ImVec2(x0, y - style::px(5.f)), ImVec2(x1, y + style::px(5.f)), sel ? IM_COL32(255, 190, 70, 255) : edited ? IM_COL32(110, 200, 150, 255) : IM_COL32(100, 160, 240, 255), 3.f);
     }
     if (hovered) ImGui::SetTooltip("Drag a note: up/down = pitch, left/right = time. Shift snaps pitch to semitones.");
+    {  // the level of each note as a bar: drag a bar up or down (the line marks 0 dB; double-click a bar to reset it)
+      const float lh = style::px(64.f);
+      const ImVec2 q0 = ImGui::GetCursorScreenPos();
+      ImGui::InvisibleButton("##pnlevel", ImVec2(w, lh));
+      ImDrawList* d2 = ImGui::GetWindowDrawList();
+      d2->AddRectFilled(q0, ImVec2(q0.x + w, q0.y + lh), IM_COL32(24, 26, 32, 255));
+      auto yDb = [&](double db) { return q0.y + lh - static_cast<float>((db + 24.0) / 36.0) * lh; };
+      d2->AddLine(ImVec2(q0.x, yDb(0)), ImVec2(q0.x + w, yDb(0)), IM_COL32(90, 94, 106, 255));
+      const ImVec2 mp = ImGui::GetIO().MousePos;
+      if (ImGui::IsItemActivated()) {
+        pitchLevelSel_ = -1;
+        for (std::size_t i = 0; i < pitchNotes_.size(); ++i) {
+          const auto& n = pitchNotes_[i];
+          if (mp.x >= xOf(static_cast<double>(n.start) + n.moveFrames) && mp.x <= xOf(static_cast<double>(n.end) + n.moveFrames)) pitchLevelSel_ = static_cast<int>(i);
+        }
+        if (pitchLevelSel_ >= 0) { pitchSel_ = pitchLevelSel_; if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) pitchEditorSetLevel(static_cast<std::size_t>(pitchLevelSel_), 0.0); }
+      }
+      if (ImGui::IsItemActive() && pitchLevelSel_ >= 0 && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.f))
+        pitchEditorSetLevel(static_cast<std::size_t>(pitchLevelSel_), (static_cast<double>(q0.y + lh - mp.y) / lh) * 36.0 - 24.0);
+      if (!ImGui::IsItemActive()) pitchLevelSel_ = -1;
+      for (std::size_t i = 0; i < pitchNotes_.size(); ++i) {
+        const auto& n = pitchNotes_[i];
+        const float x0 = xOf(static_cast<double>(n.start) + n.moveFrames), x1 = std::max(x0 + 3.f, xOf(static_cast<double>(n.end) + n.moveFrames));
+        d2->AddRectFilled(ImVec2(x0, yDb(n.gainDb)), ImVec2(x1, q0.y + lh), static_cast<int>(i) == pitchSel_ ? IM_COL32(255, 190, 70, 200) : IM_COL32(100, 160, 240, 170));
+      }
+    }
   }
   if (ImGui::BeginTable("##pn", 8, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp, ImVec2(0, 160))) {
     ImGui::TableSetupColumn("#", 0, 0.4f); ImGui::TableSetupColumn("At", 0, 0.8f); ImGui::TableSetupColumn("Note", 0, 1.f);

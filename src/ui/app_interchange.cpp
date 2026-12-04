@@ -10,6 +10,7 @@
 
 #include "io/interchange.h"
 #include "ui/app.h"
+#include "ui/style.h"
 
 namespace wezt::ui {
 
@@ -171,7 +172,7 @@ void App::drawInterchange() {
   ImGui::InputText("File", &interchangePath_);
   static const int rates[] = {24, 25, 30};
   int ri = interchangeFps_ == 24 ? 0 : interchangeFps_ == 30 ? 2 : 1;
-  ImGui::SetNextItemWidth(100);
+  ImGui::SetNextItemWidth(style::px(100.f));
   if (ImGui::Combo("EDL frame rate", &ri, "24\0" "25\0" "30\0")) interchangeFps_ = rates[ri];
   ImGui::BeginDisabled(interchangePath_.empty());
   if (ImGui::Button("Export OTIO")) exportOtio(interchangePath_);

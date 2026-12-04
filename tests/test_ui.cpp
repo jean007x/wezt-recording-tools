@@ -850,6 +850,14 @@ int main() {
     app.pitchNotes()[2].shift = 2.0;
     app.openExtension("pitch");
     frames(app, 3);
+    {  // level bars: the same limits as the slider
+      app.pitchEditorSetLevel(0, -6.0); CHECK(app.pitchNotes()[0].gainDb == -6.0);
+      app.pitchEditorSetLevel(0, 99.0); CHECK(app.pitchNotes()[0].gainDb == 12.0);
+      app.pitchEditorSetLevel(0, -99.0); CHECK(app.pitchNotes()[0].gainDb == -24.0);
+      app.pitchEditorSetLevel(0, std::nan("")); CHECK(app.pitchNotes()[0].gainDb == -24.0);
+      app.pitchEditorSetLevel(77, 3.0);                                              // no such note: ignored
+      app.pitchNotes()[0].gainDb = 0;
+    }
     {  // dragging a note in the view: the same as the drag handler
       const double before = app.pitchNotes()[0].shift;
       app.pitchEditorDrag(0, 0.05, 1.4, true);                                     // snapped: a whole semitone, 50 ms later

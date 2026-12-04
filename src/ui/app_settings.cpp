@@ -10,6 +10,7 @@
 #include <misc/cpp/imgui_stdlib.h>
 
 #include "ui/app.h"
+#include "ui/style.h"
 
 namespace wezt::ui {
 namespace fs = std::filesystem;
@@ -57,7 +58,7 @@ bool App::setIntroSound(const std::string& path, std::string* message) {
 
 void App::drawSettings() {
   if (!showSettings_) return;
-  ImGui::SetNextWindowSize(ImVec2(620, 0), ImGuiCond_Appearing);
+  ImGui::SetNextWindowSize(ImVec2(style::px(620.f), style::px(0.f)), ImGuiCond_Appearing);
   ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x * 0.5f, 120.f), ImGuiCond_Appearing, ImVec2(0.5f, 0.f));
   if (!ImGui::Begin("Settings", &showSettings_, ImGuiWindowFlags_AlwaysAutoResize)) { ImGui::End(); return; }
 
@@ -102,7 +103,7 @@ void App::drawSettings() {
 
   if (browsing_) {
     ImGui::Separator();
-    ImGui::SetNextItemWidth(-60.f);
+    ImGui::SetNextItemWidth(-style::px(60.f));
     ImGui::InputText("##dir", &browseDir_);
     ImGui::SameLine();
     if (ImGui::Button("Up")) { const fs::path p = fs::path(browseDir_).parent_path(); if (!p.empty()) browseDir_ = p.string(); }
@@ -117,7 +118,7 @@ void App::drawSettings() {
     }
     auto byName = [](const fs::directory_entry& a, const fs::directory_entry& b) { return a.path().filename().string() < b.path().filename().string(); };
     std::sort(dirs.begin(), dirs.end(), byName); std::sort(files.begin(), files.end(), byName);
-    if (ImGui::BeginChild("##files", ImVec2(0, 230), ImGuiChildFlags_Borders)) {
+    if (ImGui::BeginChild("##files", ImVec2(style::px(0.f), style::px(230.f)), ImGuiChildFlags_Borders)) {
       if (ec) ImGui::TextDisabled("Cannot read this folder.");
       std::string go;
       for (const auto& d : dirs) if (ImGui::Selectable(("[folder]  " + d.path().filename().string()).c_str(), false, ImGuiSelectableFlags_NoAutoClosePopups)) go = d.path().string();

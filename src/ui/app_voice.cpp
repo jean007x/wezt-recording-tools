@@ -8,6 +8,7 @@
 #include "misc/cpp/imgui_stdlib.h"
 #include "ai/producer.h"
 #include "ui/app.h"
+#include "ui/style.h"
 #include "voice/voice_bank.h"
 
 namespace wezt::ui {
@@ -21,7 +22,7 @@ std::string App::voiceDir() const {
 }
 
 void App::drawVoiceBankWindow() {
-  ImGui::SetNextWindowSize(ImVec2(520, 470), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSize(ImVec2(style::px(520.f), style::px(470.f)), ImGuiCond_FirstUseEver);
   if (!ImGui::Begin("My Voice Bank", &showVoiceBank_)) { ImGui::End(); return; }
   ImGui::TextWrapped("Record each vowel on its own track: one steady, dry note of 2 seconds or more, at a comfortable pitch (for example a long \"ahhh\"). "
                      "Then choose the track for each vowel below. The singer uses your real audio for the vowels, moved to the melody's pitch.");
@@ -34,7 +35,7 @@ void App::drawVoiceBankWindow() {
   for (int k = 0; k < 9; ++k) {
     ImGui::PushID(k);
     ImGui::Text("%s  %-12s", vowels[k].id, vowels[k].hint);
-    ImGui::SameLine(160); ImGui::SetNextItemWidth(260);
+    ImGui::SameLine(160); ImGui::SetNextItemWidth(style::px(260.f));
     const int cur = bankTrack_[k];
     const session::Track* ct = cur >= 0 ? session_->track(static_cast<session::TrackId>(cur)) : nullptr;
     if (ImGui::BeginCombo("##t", ct ? ct->name.c_str() : (k < 5 ? "(choose a track)" : "(optional)"))) {
@@ -49,7 +50,7 @@ void App::drawVoiceBankWindow() {
     ImGui::TextWrapped("Record yourself saying the consonant followed by a held \"ah\" (\"sah\", \"tah\", \"mah\"), one per track. Only the part before the vowel is used. Each one you skip is sung by the synthesizer.");
     for (int k = 0; k < 22; ++k) {
       ImGui::PushID(100 + k);
-      ImGui::Text("%-3s", consNames[k]); ImGui::SameLine(60); ImGui::SetNextItemWidth(260);
+      ImGui::Text("%-3s", consNames[k]); ImGui::SameLine(60); ImGui::SetNextItemWidth(style::px(260.f));
       const int cur = bankCons_[k];
       const session::Track* ct = cur >= 0 ? session_->track(static_cast<session::TrackId>(cur)) : nullptr;
       if (ImGui::BeginCombo("##c", ct ? ct->name.c_str() : "(optional)")) {
@@ -61,7 +62,7 @@ void App::drawVoiceBankWindow() {
     }
   }
   ImGui::Separator();
-  ImGui::SetNextItemWidth(220); ImGui::InputText("Bank name", &bankName_);
+  ImGui::SetNextItemWidth(style::px(220.f)); ImGui::InputText("Bank name", &bankName_);
   ImGui::Checkbox("This is my own voice (or the singer agreed)", &bankConsent_);
   bool ready = bankConsent_;
   int chosen = 0; for (int k = 0; k < 9; ++k) if (bankTrack_[k] >= 0) ++chosen; for (int k = 0; k < 22; ++k) if (bankCons_[k] >= 0) ++chosen;

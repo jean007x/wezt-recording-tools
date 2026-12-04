@@ -9,6 +9,7 @@
 #include "imgui.h"
 #include "misc/cpp/imgui_stdlib.h"
 #include "ui/app.h"
+#include "ui/style.h"
 #include "ui/insert_factory.h"
 #if defined(WEZT_HAS_BRIDGE)
 #include "plugins/bridge/bridge_host.h"
@@ -55,7 +56,7 @@ void App::serviceEditors() {
 // The plug-in browser: finds VST3 and CLAP plug-ins on this computer (reading folders and file headers only; nothing is run until you add one),
 // says plainly which ones this build can host, and puts a chosen one on the selected track as an insert.
 void App::drawPluginBrowser() {
-  ImGui::SetNextWindowSize(ImVec2(720, 420), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSize(ImVec2(style::px(720.f), style::px(420.f)), ImGuiCond_FirstUseEver);
   if (!ImGui::Begin("Plug-ins (VST3, CLAP)", &showPluginBrowser_)) { ImGui::End(); return; }
   if (!thirdPartyHosting()) {
     ImGui::TextWrapped("This copy of Wezt was built without VST3/CLAP hosting, so it can only use its own instruments and effects.");
@@ -69,7 +70,7 @@ void App::drawPluginBrowser() {
     pbMessage_ = std::to_string(pbEntries_.size()) + " plug-in files found";
   }
   ImGui::SameLine();
-  ImGui::SetNextItemWidth(220);
+  ImGui::SetNextItemWidth(style::px(220.f));
   ImGui::InputTextWithHint("##pbf", "filter by name", &pbFilter_);
   ImGui::SameLine();
   const auto* tr = session_->track(selTrack_);
@@ -125,13 +126,13 @@ void App::drawPluginBrowser() {
 }
 
 void App::drawPluginParamsWindow() {
-  ImGui::SetNextWindowSize(ImVec2(560, 520), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSize(ImVec2(style::px(560.f), style::px(520.f)), ImGuiCond_FirstUseEver);
   if (!ImGui::Begin("Plugin Parameters", &showPlugParams_)) { ImGui::End(); return; }
   const auto ids = session_->trackIds();
   if (ids.empty()) { ImGui::TextDisabled("No tracks yet."); ImGui::End(); return; }
   if (ppTrack_ < 0 || !session_->track(ppTrack_)) ppTrack_ = ids.front();
   session::Track* tr = session_->track(ppTrack_);
-  ImGui::SetNextItemWidth(180);
+  ImGui::SetNextItemWidth(style::px(180.f));
   if (ImGui::BeginCombo("Track", tr->name.c_str())) {
     for (auto id : ids) if (ImGui::Selectable((session_->track(id)->name + "##pp" + std::to_string(id)).c_str(), id == ppTrack_)) { ppTrack_ = id; ppInsert_ = 0; ppParam_ = -1; }
     ImGui::EndCombo();
@@ -140,7 +141,7 @@ void App::drawPluginParamsWindow() {
   if (tr->inserts.empty()) { ImGui::TextDisabled("This track has no plugins. Add one from the mixer, or ask the assistant: \"add a compressor to %s\".", tr->name.c_str()); ImGui::End(); return; }
   ppInsert_ = std::clamp(ppInsert_, 0, static_cast<int>(tr->inserts.size()) - 1);
   auto nameOf = [](const session::InsertSlot& s) { return s.instance && !s.instance->displayName().empty() ? s.instance->displayName() : s.descriptor.name; };
-  ImGui::SameLine(); ImGui::SetNextItemWidth(200);
+  ImGui::SameLine(); ImGui::SetNextItemWidth(style::px(200.f));
   if (ImGui::BeginCombo("Plugin", nameOf(tr->inserts[static_cast<std::size_t>(ppInsert_)]).c_str())) {
     for (std::size_t i = 0; i < tr->inserts.size(); ++i) if (ImGui::Selectable((nameOf(tr->inserts[i]) + "##ppi" + std::to_string(i)).c_str(), static_cast<int>(i) == ppInsert_)) { ppInsert_ = static_cast<int>(i); ppParam_ = -1; }
     ImGui::EndCombo();
@@ -192,7 +193,7 @@ void App::drawPluginParamsWindow() {
     if (ImGui::IsItemHovered()) ImGui::SetTooltip(has ? "Has automation. Click to show it below." : "No automation. Click to select.");
     ImGui::SameLine();
     float v = static_cast<float>(slot.instance->parameterNormalized(p.id));
-    ImGui::SetNextItemWidth(220);
+    ImGui::SetNextItemWidth(style::px(220.f));
     const std::string text = slot.instance->parameterText(p.id, v);
     if (ImGui::SliderFloat(p.name.c_str(), &v, 0.f, 1.f, text.c_str())) {
       slot.instance->setParameterNormalized(p.id, v);

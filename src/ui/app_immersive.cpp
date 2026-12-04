@@ -10,6 +10,7 @@
 
 #include "io/wav.h"
 #include "ui/app.h"
+#include "ui/style.h"
 
 namespace wezt::ui {
 using session::TrackId;
@@ -122,11 +123,11 @@ bool App::analyzeMix(std::string* message) {
 }
 
 void App::drawImmersiveWindow() {
-  ImGui::SetNextWindowSize(ImVec2(1000, 640), ImGuiCond_FirstUseEver);
-  ImGui::SetNextWindowPos(ImVec2(160, 130), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSize(ImVec2(style::px(1000.f), style::px(640.f)), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowPos(ImVec2(style::px(160.f), style::px(130.f)), ImGuiCond_FirstUseEver);
   if (!ImGui::Begin("Immersive panner", &showImmersive_)) { ImGui::End(); return; }
   // layout choice
-  ImGui::SetNextItemWidth(110);
+  ImGui::SetNextItemWidth(style::px(110.f));
   if (ImGui::BeginCombo("Speaker layout", layoutName_.c_str())) {
     for (const auto& n : immersive::layoutNames()) if (ImGui::Selectable(n.c_str(), n == layoutName_)) {
       layoutName_ = n; layout_ = immersive::makeLayout(n);
@@ -251,20 +252,20 @@ void App::drawImmersiveWindow() {
       ImGui::TableNextRow();
       ImGui::TableNextColumn();
       if (ImGui::Selectable((std::to_string(++index) + "  " + session_->track(id)->name).c_str(), id == selTrack_, ImGuiSelectableFlags_SpanAllColumns)) selTrack_ = id;
-      ImGui::TableNextColumn(); ImGui::SetNextItemWidth(-1); ImGui::SliderFloat("##x", &o.x, -1.f, 1.f, "%.2f");
-      ImGui::TableNextColumn(); ImGui::SetNextItemWidth(-1); ImGui::SliderFloat("##y", &o.y, -1.f, 1.f, "%.2f");
-      ImGui::TableNextColumn(); ImGui::SetNextItemWidth(-1); ImGui::SliderFloat("##z", &o.z, 0.f, 1.f, "%.2f");
-      ImGui::TableNextColumn(); ImGui::SetNextItemWidth(-1); ImGui::SliderFloat("##s", &o.size, 0.f, 1.f, "%.2f");
+      ImGui::TableNextColumn(); ImGui::SetNextItemWidth(-style::px(1.f)); ImGui::SliderFloat("##x", &o.x, -1.f, 1.f, "%.2f");
+      ImGui::TableNextColumn(); ImGui::SetNextItemWidth(-style::px(1.f)); ImGui::SliderFloat("##y", &o.y, -1.f, 1.f, "%.2f");
+      ImGui::TableNextColumn(); ImGui::SetNextItemWidth(-style::px(1.f)); ImGui::SliderFloat("##z", &o.z, 0.f, 1.f, "%.2f");
+      ImGui::TableNextColumn(); ImGui::SetNextItemWidth(-style::px(1.f)); ImGui::SliderFloat("##s", &o.size, 0.f, 1.f, "%.2f");
       ImGui::TableNextColumn();
       float db = session_->track(id)->strip->gainDb();
-      ImGui::SetNextItemWidth(-1);
+      ImGui::SetNextItemWidth(-style::px(1.f));
       if (ImGui::SliderFloat("##g", &db, -60.f, 12.f, "%.1f dB")) session_->track(id)->strip->setGainDb(db);
       ImGui::PopID();
     }
     ImGui::EndTable();
   }
   // ---- export and loudness
-  ImGui::SetNextItemWidth(320);
+  ImGui::SetNextItemWidth(style::px(320.f));
   ImGui::InputText("ADM BWF file", &admPath_);
   ImGui::SameLine();
   if (ImGui::Button("Export ADM BWF")) { std::string m; exportAdm(admPath_, &m); setStatus(m); loudnessText_ = m; }

@@ -12,6 +12,7 @@
 #include "io/http_fetch.h"
 #include "io/wav.h"
 #include "ui/app.h"
+#include "ui/style.h"
 
 namespace wezt::ui {
 
@@ -44,7 +45,7 @@ void App::drawExtensions() {
   for (const auto& e : extensions_) {
     if (!extensionOpen(e.id)) continue;
     bool open = true;
-    ImGui::SetNextWindowSize(ImVec2(440, 380), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(style::px(440.f), style::px(380.f)), ImGuiCond_FirstUseEver);
     if (ImGui::Begin(e.name.c_str(), &open)) { ImGui::TextDisabled("%s", e.description.c_str()); ImGui::Separator(); if (e.draw) e.draw(*this); }
     ImGui::End();
     if (!open) openExtension(e.id, false);
@@ -162,7 +163,7 @@ int App::stemAddTracks(unsigned mask) {
 void App::drawStemSeparator() {
   const bool working = stemState_ == StemState::Working;
   static int mode = 0;   // 0 six stems, 1 four stems, 2 four stems (high quality)
-  ImGui::SetNextItemWidth(220);
+  ImGui::SetNextItemWidth(style::px(220.f));
   ImGui::Combo("Stems", &mode, "Six: Vocals Drums Bass Guitar Keys Other\0Four: Vocals Drums Bass Other\0Four, high quality (slower)\0");
   const int nStems = mode == 0 ? 6 : 4;
   ImGui::BeginDisabled(working);
@@ -247,17 +248,17 @@ bool App::libraryInsert(const std::string& path) {
 void App::drawSoundLibrary() {
   char buf[512];
   std::snprintf(buf, sizeof buf, "%s", libraryPreviewTrackName_.c_str());
-  ImGui::SetNextItemWidth(-90);
+  ImGui::SetNextItemWidth(-style::px(90.f));
   if (ImGui::InputTextWithHint("##libdir", "folder with .wav or .mp3 files", buf, sizeof buf, ImGuiInputTextFlags_EnterReturnsTrue)) { libraryAddFolder(buf); libraryPreviewTrackName_.clear(); }
   else libraryPreviewTrackName_ = buf;
   ImGui::SameLine();
   if (ImGui::Button("Add folder")) { libraryAddFolder(libraryPreviewTrackName_); libraryPreviewTrackName_.clear(); }
   char f[128];
   std::snprintf(f, sizeof f, "%s", libraryFilter_.c_str());
-  ImGui::SetNextItemWidth(-1);
+  ImGui::SetNextItemWidth(-style::px(1.f));
   if (ImGui::InputTextWithHint("##libfilter", "search", f, sizeof f)) libraryFilter_ = f;
   ImGui::TextDisabled("%zu folders, %zu files. Double-click a file to put it on the selected track at the playhead.", libraryDirs_.size(), libraryFiles_.size());
-  if (ImGui::BeginChild("##liblist", ImVec2(0, 0), true)) {
+  if (ImGui::BeginChild("##liblist", ImVec2(style::px(0.f), style::px(0.f)), true)) {
     std::string needle = libraryFilter_;
     std::transform(needle.begin(), needle.end(), needle.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     int shown = 0;
@@ -352,7 +353,7 @@ void App::drawHeadFit() {
   if (changed) { p.headWidthMm = w; p.shadowDb = sh; p.pinnaNotchHz = nt; p.tiltDb = tl; setHeadProfile(p); }
   ImGui::Separator();
   ImGui::TextDisabled("Fit by measuring: head circumference around the brow (mm)");
-  ImGui::SetNextItemWidth(80);
+  ImGui::SetNextItemWidth(style::px(80.f));
   ImGui::InputText("##circ", headFitCirc_, sizeof headFitCirc_, ImGuiInputTextFlags_CharsDecimal);
   ImGui::SameLine();
   if (ImGui::Button("Use circumference")) setHeadProfile(immersive::profileFromCircumference(std::atof(headFitCirc_), p));
@@ -364,7 +365,7 @@ void App::drawHeadFit() {
   if (ImGui::Button("Fit from delay")) setHeadProfile(immersive::profileFromItd(headFitMatchMs_, p));
   ImGui::Text("This head: %.0f mm wide, widest delay %.2f ms", p.headWidthMm, immersive::maxItdMs(p));
   ImGui::Separator();
-  ImGui::SetNextItemWidth(160);
+  ImGui::SetNextItemWidth(style::px(160.f));
   ImGui::InputText("Name", headFitName_, sizeof headFitName_);
   ImGui::SameLine();
   if (ImGui::Button("Save profile")) { if (headFitName_[0]) { p.name = headFitName_; setHeadProfile(p); } setStatus(saveHeadProfile() ? "Head profile saved" : "Could not save the head profile"); }
@@ -510,10 +511,10 @@ void App::drawPartners() {
     }
     ImGui::PopID();
   }
-  ImGui::SetNextItemWidth(-190);
+  ImGui::SetNextItemWidth(-style::px(190.f));
   ImGui::InputTextWithHint("##pfolder", "folder of a library (any name below)", partnerFolder_, sizeof partnerFolder_);
   ImGui::SameLine();
-  ImGui::SetNextItemWidth(110);
+  ImGui::SetNextItemWidth(style::px(110.f));
   static char which[24] = "splice";
   ImGui::InputText("##pname", which, sizeof which);
   ImGui::SameLine();
@@ -521,10 +522,10 @@ void App::drawPartners() {
   ImGui::TextDisabled("Name: splice, soundly, prosound, or any name of your own (for example forte or pibox).");
   ImGui::Separator();
   ImGui::TextWrapped("Online search. Freesound needs a free API key (freesound.org); Openverse needs none. Results show their licence; credits are listed in the project.");
-  ImGui::SetNextItemWidth(-1);
+  ImGui::SetNextItemWidth(-style::px(1.f));
   if (!partnerKey_[0] && !connectors_.freesoundKey.empty()) std::snprintf(partnerKey_, sizeof partnerKey_, "%s", connectors_.freesoundKey.c_str());
   if (ImGui::InputTextWithHint("##fskey", "Freesound API key", partnerKey_, sizeof partnerKey_, ImGuiInputTextFlags_Password | ImGuiInputTextFlags_EnterReturnsTrue)) connectorSetFreesoundKey(partnerKey_);
-  ImGui::SetNextItemWidth(-250);
+  ImGui::SetNextItemWidth(-style::px(250.f));
   const bool enter = ImGui::InputTextWithHint("##pq", "search sounds", partnerQuery_, sizeof partnerQuery_, ImGuiInputTextFlags_EnterReturnsTrue);
   ImGui::BeginDisabled(onlineBusy());
   ImGui::SameLine();
@@ -533,7 +534,7 @@ void App::drawPartners() {
   if (ImGui::Button("Openverse")) onlineSearch("openverse", partnerQuery_);
   ImGui::EndDisabled();
   if (!onlineMessage_.empty()) ImGui::TextWrapped("%s", onlineMessage_.c_str());
-  if (ImGui::BeginChild("##onlinelist", ImVec2(0, 150), true)) {
+  if (ImGui::BeginChild("##onlinelist", ImVec2(style::px(0.f), style::px(150.f)), true)) {
     for (std::size_t i = 0; i < onlineHits_.size(); ++i) {
       const auto& h = onlineHits_[i];
       ImGui::PushID(static_cast<int>(i));
@@ -583,7 +584,7 @@ bool App::dissolveFolder(session::BusId f) {
 void App::drawRoutingFolders() {
   const auto ids = session_->trackIds();
   ImGui::TextDisabled("Tick tracks, name the folder, make it. A track is in one folder; folders can nest (use the Out box of a folder in the Mix window).");
-  if (ImGui::BeginChild("##folderpick", ImVec2(0, 100), true)) {
+  if (ImGui::BeginChild("##folderpick", ImVec2(style::px(0.f), style::px(100.f)), true)) {
     for (TrackId id : ids) {
       const session::Track* t = session_->track(id);
       bool on = folderPick_.count(id) != 0;
@@ -591,7 +592,7 @@ void App::drawRoutingFolders() {
     }
   }
   ImGui::EndChild();
-  ImGui::SetNextItemWidth(160);
+  ImGui::SetNextItemWidth(style::px(160.f));
   ImGui::InputText("##foldername", folderName_, sizeof folderName_);
   ImGui::SameLine();
   if (ImGui::Button("Make folder from ticked tracks")) { createFolder(folderName_, std::vector<TrackId>(folderPick_.begin(), folderPick_.end())); folderPick_.clear(); }
@@ -603,11 +604,11 @@ void App::drawRoutingFolders() {
     bool open = b->folderOpen;
     if (ImGui::Checkbox("##open", &open)) session_->setFolderOpen(f, open);
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(130);
+    ImGui::SetNextItemWidth(style::px(130.f));
     ImGui::InputText("##nm", &b->name);
     ImGui::SameLine();
     float db = b->strip->gainDb();
-    ImGui::SetNextItemWidth(90);
+    ImGui::SetNextItemWidth(style::px(90.f));
     if (ImGui::DragFloat("##fader", &db, 0.1f, -60.f, 12.f, "%.1f dB")) b->strip->setGainDb(db);
     ImGui::SameLine();
     if (ImGui::SmallButton(b->strip->muted() ? "Unmute" : "Mute")) b->strip->setMute(!b->strip->muted());
@@ -704,7 +705,7 @@ void App::drawWorkspace() {
   if (ImGui::IsWindowAppearing() || (workspace_.empty() && ImGui::IsWindowFocused() && ImGui::IsKeyPressed(ImGuiKey_F5))) workspaceScan();
   char q[128];
   std::snprintf(q, sizeof q, "%s", wsQuery_.c_str());
-  ImGui::SetNextItemWidth(-150);
+  ImGui::SetNextItemWidth(-style::px(150.f));
   if (ImGui::InputTextWithHint("##wsq", "search: kick  len>2  rate=48000  stereo  mono  ch=2", q, sizeof q)) wsQuery_ = q;
   ImGui::SameLine();
   if (ImGui::Button("Rescan")) workspaceScan();
