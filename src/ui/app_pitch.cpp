@@ -27,7 +27,7 @@ int App::pitchEditorAnalyze() {
       buf.channel(0)[i] = s / static_cast<float>(c.audio->channels);
     }
     pitchNotes_ = music::detectPitchNotes(buf, session_->sampleRate());
-    pitchLen_ = buf.frames; pitchSel_ = -1; pitchAudio_ = buf;
+    pitchLen_ = buf.frames; pitchSel_ = -1; pitchMulti_.clear(); pitchAudio_ = buf;
     pitchHist_.clear(); pitchHistPos_ = -1; pitchEditorCommit();
     pitchWave_.assign(512, 0.f);                                         // a coarse waveform for the note view
     for (std::size_t i = 0; i < buf.frames; ++i) { float& w = pitchWave_[i * pitchWave_.size() / buf.frames]; w = std::max(w, std::fabs(buf.channel(0)[i])); }
@@ -60,56 +60,81 @@ bool App::pitchEditorUndo() {
   pitchEditorCommit();                                // an edit still in progress becomes a step first
   if (pitchHistPos_ <= 0) return false;
   pitchNotes_ = pitchHist_[static_cast<std::size_t>(--pitchHistPos_)];
-  if (pitchSel_ >= static_cast<int>(pitchNotes_.size())) pitchSel_ = -1;
+  for (auto it = pitchMulti_.begin(); it != pitchMulti_.end();) it = *it >= static_cast<int>(pitchNotes_.size()) ? pitchMulti_.erase(it) : std::next(it);
+  if (pitchSel_ >= static_cast<int>(pitchNotes_.size())) pitchSel_ = pitchMulti_.empty() ? -1 : *pitchMulti_.rbegin();
   return true;
 }
 bool App::pitchEditorRedo() {
   if (pitchHistPos_ + 1 >= static_cast<int>(pitchHist_.size())) return false;
   pitchNotes_ = pitchHist_[static_cast<std::size_t>(++pitchHistPos_)];
-  if (pitchSel_ >= static_cast<int>(pitchNotes_.size())) pitchSel_ = -1;
+  for (auto it = pitchMulti_.begin(); it != pitchMulti_.end();) it = *it >= static_cast<int>(pitchNotes_.size()) ? pitchMulti_.erase(it) : std::next(it);
+  if (pitchSel_ >= static_cast<int>(pitchNotes_.size())) pitchSel_ = pitchMulti_.empty() ? -1 : *pitchMulti_.rbegin();
   return true;
 }
 
 void App::pitchEditorSnap(int root, bool minor, bool chromatic, double strength) {
-  if (chromatic) music::snapPitchNotesChromatic(pitchNotes_, strength);
-  else music::snapPitchNotes(pitchNotes_, music::Key{root, minor ? music::Mode::Minor : music::Mode::Major}, strength);
+  // with two or more notes selected only those are snapped; otherwise every note is
+  std::vector<music::PitchNote> part;
+  std::vector<std::size_t> idx;
+  if (pitchMulti_.size() > 1) for (int k : pitchMulti_) if (k >= 0 && k < static_cast<int>(pitchNotes_.size())) { idx.push_back(static_cast<std::size_t>(k)); part.push_back(pitchNotes_[static_cast<std::size_t>(k)]); }
+  std::vector<music::PitchNote>& target = idx.empty() ? pitchNotes_ : part;
+  if (chromatic) music::snapPitchNotesChromatic(target, strength);
+  else music::snapPitchNotes(target, music::Key{root, minor ? music::Mode::Minor : music::Mode::Major}, strength);
+  for (std::size_t j = 0; j < idx.size(); ++j) pitchNotes_[idx[j]].shift = part[j].shift;
   pitchEditorCommit();
 }
 
-void App::pitchEditorDrag(std::size_t i, double dSeconds, double dSemitones, bool snapSemitone) {
-  if (i >= pitchNotes_.size()) return;
-  auto& n = pitchNotes_[i];
+std::vector<std::size_t> App::pitchTargets(std::size_t i) const {
+  std::vector<std::size_t> v;
+  if (i >= pitchNotes_.size()) return v;
+  if (pitchMulti_.size() > 1 && pitchMulti_.count(static_cast<int>(i))) { for (int k : pitchMulti_) if (k >= 0 && k < static_cast<int>(pitchNotes_.size())) v.push_back(static_cast<std::size_t>(k)); }
+  else v.push_back(i);
+  return v;
+}
+
+void App::pitchSelect(int i, bool additive) {
+  if (i < 0 || i >= static_cast<int>(pitchNotes_.size())) { if (!additive) { pitchMulti_.clear(); pitchSel_ = -1; } return; }
+  if (additive) {
+    if (pitchMulti_.count(i)) { pitchMulti_.erase(i); pitchSel_ = pitchMulti_.empty() ? -1 : *pitchMulti_.rbegin(); }
+    else { if (pitchSel_ >= 0) pitchMulti_.insert(pitchSel_); pitchMulti_.insert(i); pitchSel_ = i; }
+  } else { pitchMulti_ = {i}; pitchSel_ = i; }
+}
+
+void App::pitchEditorDrag(std::size_t i, double dSeconds, double dSemitones, bool snapSemitone) {   // moves the whole selection when note i is part of it
   const double rate = session_->sampleRate();
-  double target = n.midi + n.shift + dSemitones;
-  if (snapSemitone) target = std::round(target);
-  n.shift = std::clamp(target - n.midi, -24.0, 24.0);
-  const long long lo = -static_cast<long long>(n.start), hi = static_cast<long long>(pitchLen_) - static_cast<long long>(n.end);
-  n.moveFrames = std::clamp(n.moveFrames + static_cast<long long>(std::llround(dSeconds * rate)), lo, std::max(lo, hi));
+  for (std::size_t k : pitchTargets(i)) {
+    auto& n = pitchNotes_[k];
+    double target = n.midi + n.shift + dSemitones;
+    if (snapSemitone) target = std::round(target);
+    n.shift = std::clamp(target - n.midi, -24.0, 24.0);
+    const long long lo = -static_cast<long long>(n.start), hi = static_cast<long long>(pitchLen_) - static_cast<long long>(n.end);
+    n.moveFrames = std::clamp(n.moveFrames + static_cast<long long>(std::llround(dSeconds * rate)), lo, std::max(lo, hi));
+  }
 }
 
 bool App::pitchEditorSplit(std::size_t i, long long atFrame) {
   if (i >= pitchNotes_.size()) return false;
   if (atFrame < 0) atFrame = static_cast<long long>((pitchNotes_[i].start + pitchNotes_[i].end) / 2);
   if (!music::splitPitchNote(pitchNotes_, i, static_cast<std::size_t>(atFrame), pitchAudio_, session_->sampleRate())) { setStatus("The cut must be inside the note, not at its very edge"); return false; }
-  pitchSel_ = static_cast<int>(i);
+  pitchSelect(static_cast<int>(i), false);
   pitchEditorCommit();
   return true;
 }
 bool App::pitchEditorMerge(std::size_t i) {
   if (!music::mergePitchNotes(pitchNotes_, i, pitchAudio_, session_->sampleRate())) { setStatus("There is no next note to join"); return false; }
-  pitchSel_ = static_cast<int>(i);
+  pitchSelect(static_cast<int>(i), false);
   pitchEditorCommit();
   return true;
 }
 
-void App::pitchEditorSetLevel(std::size_t i, double db) {
-  if (i < pitchNotes_.size() && std::isfinite(db)) pitchNotes_[i].gainDb = std::clamp(db, -24.0, 12.0);
+void App::pitchEditorSetLevel(std::size_t i, double db) {   // a selection keeps its relative levels: every selected note moves by the same number of dB
+  if (i >= pitchNotes_.size() || !std::isfinite(db)) return;
+  const double delta = std::clamp(db, -24.0, 12.0) - pitchNotes_[i].gainDb;
+  for (std::size_t k : pitchTargets(i)) pitchNotes_[k].gainDb = std::clamp(pitchNotes_[k].gainDb + delta, -24.0, 12.0);
 }
 
 void App::pitchEditorResetNote(std::size_t i) {
-  if (i >= pitchNotes_.size()) return;
-  auto& n = pitchNotes_[i];
-  n.shift = 0; n.straighten = 0; n.gainDb = 0; n.moveFrames = 0; n.lengthRatio = 1.0;
+  for (std::size_t k : pitchTargets(i)) { auto& n = pitchNotes_[k]; n.shift = 0; n.straighten = 0; n.gainDb = 0; n.moveFrames = 0; n.lengthRatio = 1.0; }
   pitchEditorCommit();
 }
 
@@ -237,12 +262,16 @@ void App::drawPitchEditor() {
     const ImVec2 mouse = ImGui::GetIO().MousePos;
     const bool hovered = ImGui::IsItemHovered();
     if (ImGui::IsItemActivated()) {                                      // pick the note under the pointer
-      pitchSel_ = -1;
+      int hit = -1;
       for (std::size_t i = 0; i < pitchNotes_.size(); ++i) {
         const auto& n = pitchNotes_[i];
         const float x0 = xOf(static_cast<double>(n.start) + n.moveFrames), x1 = xOf(static_cast<double>(n.end) + n.moveFrames), y = yOf(n.targetMidi());
-        if (mouse.x >= x0 && mouse.x <= x1 && std::fabs(mouse.y - y) <= style::px(9.f)) pitchSel_ = static_cast<int>(i);
+        if (mouse.x >= x0 && mouse.x <= x1 && std::fabs(mouse.y - y) <= style::px(9.f)) hit = static_cast<int>(i);
       }
+      const bool add = ImGui::GetIO().KeyShift || ImGui::GetIO().KeyCtrl;       // Shift or Ctrl adds the note to the selection (or takes it out)
+      if (hit >= 0 && !(pitchMulti_.count(hit) && pitchMulti_.size() > 1 && !add)) pitchSelect(hit, add);   // pressing on a selected note keeps the selection so the group can be dragged
+      else if (hit < 0 && !add) pitchSelect(-1, false);
+      if (hit >= 0) pitchScrollTo_ = hit;
     }
     if (ImGui::IsItemActive() && pitchSel_ >= 0 && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.f)) {
       const ImVec2 d = ImGui::GetIO().MouseDelta;
@@ -255,7 +284,7 @@ void App::drawPitchEditor() {
     if (!ImGui::IsItemActive()) pitchDragSemis_ = 0;
     for (std::size_t i = 0; i < pitchNotes_.size(); ++i) {
       const auto& n = pitchNotes_[i];
-      const bool sel = static_cast<int>(i) == pitchSel_;
+      const bool sel = pitchMulti_.count(static_cast<int>(i)) != 0;
       const bool edited = std::fabs(n.shift) >= 0.005 || n.moveFrames != 0;
       if (edited) dl->AddRect(ImVec2(xOf(static_cast<double>(n.start)), yOf(n.midi) - 4), ImVec2(xOf(static_cast<double>(n.end)), yOf(n.midi) + 4), IM_COL32(150, 150, 160, 120));   // where it was
       const float x0 = xOf(static_cast<double>(n.start) + n.moveFrames), x1 = std::max(x0 + 3.f, xOf(static_cast<double>(n.end) + n.moveFrames)), y = yOf(n.targetMidi());
@@ -277,7 +306,7 @@ void App::drawPitchEditor() {
           const auto& n = pitchNotes_[i];
           if (mp.x >= xOf(static_cast<double>(n.start) + n.moveFrames) && mp.x <= xOf(static_cast<double>(n.end) + n.moveFrames)) pitchLevelSel_ = static_cast<int>(i);
         }
-        if (pitchLevelSel_ >= 0) { pitchSel_ = pitchLevelSel_; if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) pitchEditorSetLevel(static_cast<std::size_t>(pitchLevelSel_), 0.0); }
+        if (pitchLevelSel_ >= 0) { if (!pitchMulti_.count(pitchLevelSel_)) pitchSelect(pitchLevelSel_, false); pitchSel_ = pitchLevelSel_; if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) pitchEditorSetLevel(static_cast<std::size_t>(pitchLevelSel_), 0.0); }
       }
       if (ImGui::IsItemActive() && pitchLevelSel_ >= 0 && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.f))
         pitchEditorSetLevel(static_cast<std::size_t>(pitchLevelSel_), (static_cast<double>(q0.y + lh - mp.y) / lh) * 36.0 - 24.0);
@@ -285,7 +314,7 @@ void App::drawPitchEditor() {
       for (std::size_t i = 0; i < pitchNotes_.size(); ++i) {
         const auto& n = pitchNotes_[i];
         const float x0 = xOf(static_cast<double>(n.start) + n.moveFrames), x1 = std::max(x0 + 3.f, xOf(static_cast<double>(n.end) + n.moveFrames));
-        d2->AddRectFilled(ImVec2(x0, yDb(n.gainDb)), ImVec2(x1, q0.y + lh), static_cast<int>(i) == pitchSel_ ? IM_COL32(255, 190, 70, 200) : IM_COL32(100, 160, 240, 170));
+        d2->AddRectFilled(ImVec2(x0, yDb(n.gainDb)), ImVec2(x1, q0.y + lh), pitchMulti_.count(static_cast<int>(i)) ? IM_COL32(255, 190, 70, 200) : IM_COL32(100, 160, 240, 170));
       }
     }
   }
@@ -298,7 +327,10 @@ void App::drawPitchEditor() {
       auto& n = pitchNotes_[i];
       ImGui::PushID(static_cast<int>(i));
       ImGui::TableNextRow();
-      ImGui::TableNextColumn(); ImGui::Text("%zu", i + 1);
+      if (pitchScrollTo_ == static_cast<int>(i)) { ImGui::SetScrollHereY(0.5f); pitchScrollTo_ = -1; }
+      ImGui::TableNextColumn();
+      { char lab[16]; std::snprintf(lab, sizeof lab, "%zu", i + 1);                 // click the number to select the note (Shift or Ctrl adds)
+        if (ImGui::Selectable(lab, pitchMulti_.count(static_cast<int>(i)) != 0, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap)) pitchSelect(static_cast<int>(i), ImGui::GetIO().KeyShift || ImGui::GetIO().KeyCtrl); }
       ImGui::TableNextColumn(); ImGui::Text("%.2f s", static_cast<double>(n.start) / rate);
       ImGui::TableNextColumn();
       { const int m = static_cast<int>(std::lround(n.midi)); const int cents = static_cast<int>(std::lround((n.midi - m) * 100)); ImGui::Text("%s%d %+dc", names[((m % 12) + 12) % 12], m / 12 - 1, cents); }

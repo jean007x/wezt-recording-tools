@@ -901,6 +901,37 @@ int main() {
       app.pitchEditorSnap(0, false, false, 1.0);
       app.pitchNotes()[2].shift = 2.0;
     }
+    {  // selecting several notes: one drag, one level change, one snap, one reset act on all of them
+      app.pitchEditorReset();
+      app.pitchSelect(0, false);
+      CHECK(app.pitchSelection().size() == 1 && app.pitchSelected() == 0);
+      app.pitchSelect(2, true); app.pitchSelect(1, true);
+      CHECK(app.pitchSelection().size() == 3 && app.pitchSelected() == 1);
+      app.pitchSelect(1, true);                                                      // Shift-click again takes it out
+      CHECK(app.pitchSelection().size() == 2 && !app.pitchSelection().count(1));
+      const double m0 = app.pitchNotes()[0].midi, m2 = app.pitchNotes()[2].midi;
+      app.pitchEditorDrag(0, 0.02, 1.5); app.pitchEditorCommit();                    // dragging one selected note moves both
+      CHECK(std::fabs(app.pitchNotes()[0].shift - 1.5) < 1e-9 && std::fabs(app.pitchNotes()[2].shift - 1.5) < 1e-9 && app.pitchNotes()[1].shift == 0);
+      CHECK(app.pitchNotes()[0].moveFrames == 960 && app.pitchNotes()[2].moveFrames == 960 && app.pitchNotes()[1].moveFrames == 0);
+      app.pitchEditorSetLevel(2, -5.0); app.pitchEditorCommit();                     // relative: both go down by 5 dB
+      CHECK(std::fabs(app.pitchNotes()[0].gainDb + 5.0) < 1e-9 && std::fabs(app.pitchNotes()[2].gainDb + 5.0) < 1e-9 && app.pitchNotes()[1].gainDb == 0);
+      app.pitchEditorDrag(1, 0.0, 2.0); app.pitchEditorCommit();                     // an unselected note moves alone
+      CHECK(std::fabs(app.pitchNotes()[1].shift - 2.0) < 1e-9 && std::fabs(app.pitchNotes()[0].shift - 1.5) < 1e-9);
+      app.pitchEditorSnap(0, false, true, 1.0);                                      // snap with a selection: only the selected notes
+      CHECK(std::fabs(app.pitchNotes()[0].targetMidi() - std::round(m0)) < 1e-9 && std::fabs(app.pitchNotes()[2].targetMidi() - std::round(m2)) < 1e-9);
+      CHECK(std::fabs(app.pitchNotes()[1].shift - 2.0) < 1e-9);
+      CHECK(app.pitchEditorUndo() && std::fabs(app.pitchNotes()[0].shift - 1.5) < 1e-9);   // all of it undoes
+      app.pitchEditorResetNote(0);                                                   // reset acts on the selection too
+      CHECK(app.pitchNotes()[0].shift == 0 && app.pitchNotes()[2].shift == 0 && std::fabs(app.pitchNotes()[1].shift - 2.0) < 1e-9);
+      CHECK(app.pitchEditorSplit(1) && app.pitchSelection().size() == 1);            // splitting selects just that note
+      CHECK(app.pitchEditorUndo() && app.pitchSelection().size() <= app.pitchNotes().size());
+      app.pitchSelect(-1, false); CHECK(app.pitchSelection().empty() && app.pitchSelected() == -1);
+      app.pitchSelect(99, false);                                                    // out of range: ignored
+      app.pitchEditorReset();
+      app.pitchEditorSnap(0, false, false, 1.0);
+      app.pitchNotes()[2].shift = 2.0;
+      frames(app, 3);
+    }
     {  // level bars: the same limits as the slider
       app.pitchEditorSetLevel(0, -6.0); CHECK(app.pitchNotes()[0].gainDb == -6.0);
       app.pitchEditorSetLevel(0, 99.0); CHECK(app.pitchNotes()[0].gainDb == 12.0);
