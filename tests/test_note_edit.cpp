@@ -141,6 +141,12 @@ int main() {
     CHECK(std::fabs(pitchIn(rr, nn[1].start + 3000, mid - 3000) - 60.3) < 0.3);
   }
 
+  {  // scale membership (the note view's guide rows)
+    const Key cmaj{0, Mode::Major}, amin{9, Mode::Minor};
+    CHECK(pitchInKey(cmaj, 60) && pitchInKey(cmaj, 64) && !pitchInKey(cmaj, 61) && pitchInKey(cmaj, 72) && pitchInKey(cmaj, -12));
+    CHECK(pitchInKey(amin, 57) && pitchInKey(amin, 60) && !pitchInKey(amin, 58));
+  }
+
   // edge cases: silence, tiny buffer, stereo keeps channels, out-of-range notes ignored
   AudioBuffer sil(1, 48000);
   CHECK(detectPitchNotes(sil, SR).empty());

@@ -850,6 +850,34 @@ int main() {
     app.pitchNotes()[2].shift = 2.0;
     app.openExtension("pitch");
     frames(app, 3);
+    {  // undo and redo of note edits before Apply
+      app.pitchEditorReset();
+      while (app.pitchEditorUndo()) {}                                              // back to the state right after Analyze
+      CHECK(!app.pitchEditorUndo());                                                // nothing further to undo
+      const double s0 = app.pitchNotes()[0].shift;
+      app.pitchEditorDrag(0, 0.0, 1.0); app.pitchEditorCommit();                    // step 1
+      app.pitchEditorDrag(0, 0.0, 1.0); app.pitchEditorCommit();                    // step 2
+      app.pitchNotes()[1].gainDb = -3.0;                                            // an edit still in progress when Undo is pressed
+      CHECK(std::fabs(app.pitchNotes()[0].shift - (s0 + 2.0)) < 1e-9);
+      CHECK(app.pitchEditorUndo());                                                 // the in-progress edit becomes a step, then is undone
+      CHECK(app.pitchNotes()[1].gainDb == 0.0 && std::fabs(app.pitchNotes()[0].shift - (s0 + 2.0)) < 1e-9);
+      CHECK(app.pitchEditorUndo() && std::fabs(app.pitchNotes()[0].shift - (s0 + 1.0)) < 1e-9);
+      CHECK(app.pitchEditorUndo() && std::fabs(app.pitchNotes()[0].shift - s0) < 1e-9);
+      CHECK(!app.pitchEditorUndo());
+      CHECK(app.pitchEditorRedo() && std::fabs(app.pitchNotes()[0].shift - (s0 + 1.0)) < 1e-9);
+      app.pitchEditorDrag(0, 0.0, -1.0); app.pitchEditorCommit();                   // a new edit drops the redo branch
+      CHECK(!app.pitchEditorRedo());
+      CHECK(app.pitchEditorSplit(1) && app.pitchNotes().size() == 4);
+      CHECK(app.pitchEditorUndo() && app.pitchNotes().size() == 3);                 // splitting is a step too
+      CHECK(app.pitchEditorRedo() && app.pitchNotes().size() == 4);
+      CHECK(app.pitchEditorMerge(1) && app.pitchNotes().size() == 3);
+      app.pitchEditorReset();
+      app.setPitchKey(2, true);                                                     // the guide rows draw for another key
+      frames(app, 3);
+      app.setPitchKey(0, false);
+      app.pitchEditorSnap(0, false, false, 1.0);                                    // back to the setup the rest of this block expects
+      app.pitchNotes()[2].shift = 2.0;
+    }
     {  // level bars: the same limits as the slider
       app.pitchEditorSetLevel(0, -6.0); CHECK(app.pitchNotes()[0].gainDb == -6.0);
       app.pitchEditorSetLevel(0, 99.0); CHECK(app.pitchNotes()[0].gainDb == 12.0);

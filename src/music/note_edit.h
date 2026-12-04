@@ -34,6 +34,9 @@ bool splitPitchNote(std::vector<PitchNote>& notes, std::size_t i, std::size_t at
 // Joins note `i` with the next one (the gap between them becomes part of the note) and measures the pitch again. The result has no edits.
 bool mergePitchNotes(std::vector<PitchNote>& notes, std::size_t i, const AudioBuffer& audio, double sampleRate);
 
+// True when the MIDI note number belongs to the key's scale (any octave).
+bool pitchInKey(const Key& key, int midiNote);
+
 // Sets each note's shift so it lands on the nearest note of the key (strength 1) or part of the way there (0..1).
 void snapPitchNotes(std::vector<PitchNote>& notes, const Key& key, double strength = 1.0);
 // Sets each note's shift so it lands on the nearest semitone (chromatic), strength as above.

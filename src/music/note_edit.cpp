@@ -114,6 +114,11 @@ bool mergePitchNotes(std::vector<PitchNote>& notes, std::size_t i, const AudioBu
   return true;
 }
 
+bool pitchInKey(const Key& key, int m) {
+  const auto sc = scaleIntervals(key.mode);
+  return std::find(sc.begin(), sc.end(), ((m - key.root) % 12 + 12) % 12) != sc.end();
+}
+
 void snapPitchNotes(std::vector<PitchNote>& notes, const Key& key, double strength) {
   const auto sc = scaleIntervals(key.mode);
   strength = std::clamp(strength, 0.0, 1.0);
