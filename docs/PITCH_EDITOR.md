@@ -1,0 +1,41 @@
+# Pitch Editor: a walkthrough
+
+The Pitch Editor changes single notes of a recording of **one voice or instrument playing one note at a time** (a vocal, a bass line, a lead). It does not handle chords or a full mix. Everything runs on this computer; the original audio file is never changed.
+
+## 1. Open it and find the notes
+- Select a clip, then right-click it > **Edit pitch of notes...** (or Extensions > Pitch Editor and press **Analyze selected clip**).
+- The clip is cut into notes by pitch tracking. Each note appears as a bar in the **note view** (time left to right, pitch bottom to top), over a faint picture of the waveform. Rows of the chosen key are shaded, the tonic brighter.
+- If the program split a note in two, or joined two notes, fix it: select the note, then **Split note** (cuts it in half) or **Join with next**.
+
+## 2. Change notes
+| To change | Do this |
+|---|---|
+| Pitch | Drag the bar up or down. Hold **Shift** to snap to whole semitones. Or use the *Pitch (semitones)* slider in the list. |
+| Position in time | Drag the bar left or right (or the *Time (ms)* slider). |
+| Length | *Length* slider, x0.25 to x4. The pitch stays the same. |
+| Level | Drag the bar in the strip below the view, or use the *Level (dB)* slider. Double-click a bar to reset it. |
+| Vibrato and drift | *Straighten* slider: 0 keeps the natural pitch movement, 1 flattens it onto the note's centre. |
+| Tuning to a key | Choose the **Key** and **minor**, set **strength**, then **Snap to key** (nearest scale note) or **Snap to semitones**. Strength 0.5 goes half way. |
+
+A grey outline in the view marks where an edited note was.
+
+## 3. Work with several notes
+- Click a note in the view, or its number in the list (the list scrolls to a note picked in the view).
+- **Shift** or **Ctrl** adds or removes a note. Drag a box on empty space to select everything it touches. **Select all** (Ctrl+A) and **Invert selection** are in the button row.
+- With several notes selected, dragging, the level bar, **Reset note** and **Snap** act on all of them. Level changes are relative (everyone moves by the same dB). Snap works on the selection only when two or more notes are selected.
+- **Copy edits** (Ctrl+C) copies one note's pitch, straighten, level and length edits; **Paste edits** (Ctrl+V) puts them on every selected note. Position is not copied.
+
+## 4. Undo before you commit
+- **Undo edit** / **Redo edit** step through your edits (Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y while the window has focus). A drag or slider move is one step, taken when you let go. Snap, reset, split, join and paste are steps too. Up to 200 steps.
+- **Reset** clears every edit; **Reset note** (or Delete) clears the selected notes.
+
+## 5. Listen, then apply
+- **Preview** plays the edited clip (as mono) on a temporary track. Nothing is changed. Press again to stop.
+- **Apply** writes a new audio file and puts it in the clip's place. The original file stays. Apply is one undo step in the project (Edit > Undo).
+
+## Limits to know
+- One voice at a time. Shifts beyond about 7 semitones sound less natural.
+- A note moved onto another one plays over it; the gap it leaves is silent.
+- The result keeps the clip's length; a note stretched past the end is cut off.
+- Tested on synthetic tones and by measuring the pitch after editing. It has not been tried on a real voice.
+- This is not Melodyne's polyphonic mode and it is not ARA (a proprietary host interface).

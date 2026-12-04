@@ -951,6 +951,18 @@ int main() {
       app.pitchSelectBox(static_cast<double>(N[1].start) + 24000, static_cast<double>(N[1].end) + 24000, N[1].midi - 1, N[1].midi + 1);
       CHECK(app.pitchSelection().count(1));
       app.pitchNotes()[1].moveFrames = 0;
+      app.pitchSelectAll();
+      CHECK(app.pitchSelection().size() == app.pitchNotes().size());
+      app.pitchSelect(1, true);                                                     // take one out, then invert
+      CHECK(app.pitchSelection().size() == app.pitchNotes().size() - 1);
+      app.pitchInvertSelection();
+      CHECK(app.pitchSelection() == std::set<int>({1}) && app.pitchSelected() == 1);
+      app.pitchInvertSelection(); app.pitchInvertSelection();                       // twice is the identity
+      CHECK(app.pitchSelection() == std::set<int>({1}));
+      app.pitchSelectAll(); app.pitchInvertSelection();
+      CHECK(app.pitchSelection().empty() && app.pitchSelected() == -1);             // inverting everything leaves nothing
+      CHECK(app.pitchHandleKey(ImGuiKey_A, true, false) && app.pitchSelection().size() == app.pitchNotes().size());   // Ctrl+A
+      app.pitchSelect(-1, false);
       // copy and paste
       app.pitchEditorReset();
       app.pitchNotes()[0].shift = 1.5; app.pitchNotes()[0].straighten = 0.4; app.pitchNotes()[0].gainDb = -3.0; app.pitchNotes()[0].lengthRatio = 1.2; app.pitchNotes()[0].moveFrames = 960;

@@ -114,6 +114,19 @@ void App::pitchSelectBox(double f0, double f1, double m0, double m1, bool additi
   pitchSel_ = hit.empty() ? -1 : *hit.rbegin();
 }
 
+void App::pitchSelectAll() {
+  pitchMulti_.clear();
+  for (std::size_t i = 0; i < pitchNotes_.size(); ++i) pitchMulti_.insert(static_cast<int>(i));
+  pitchSel_ = pitchMulti_.empty() ? -1 : *pitchMulti_.rbegin();
+}
+
+void App::pitchInvertSelection() {
+  std::set<int> now;
+  for (std::size_t i = 0; i < pitchNotes_.size(); ++i) if (!pitchMulti_.count(static_cast<int>(i))) now.insert(static_cast<int>(i));
+  pitchMulti_ = now;
+  pitchSel_ = pitchMulti_.empty() ? -1 : *pitchMulti_.rbegin();
+}
+
 bool App::pitchCopyEdits(std::size_t i) {
   if (i >= pitchNotes_.size()) return false;
   const auto& n = pitchNotes_[i];
@@ -176,6 +189,7 @@ bool App::pitchHandleKey(int key, bool ctrl, bool shift) {
   if (pitchNotes_.empty()) return false;
   if (ctrl && key == ImGuiKey_Z) return shift ? pitchEditorRedo() || true : pitchEditorUndo() || true;
   if (ctrl && key == ImGuiKey_Y) { pitchEditorRedo(); return true; }
+  if (ctrl && key == ImGuiKey_A) { pitchSelectAll(); return true; }
   if (ctrl && key == ImGuiKey_C && pitchSel_ >= 0) return pitchCopyEdits(static_cast<std::size_t>(pitchSel_)) || true;
   if (ctrl && key == ImGuiKey_V) return pitchPasteEdits() > 0;
   if (!ctrl && (key == ImGuiKey_Delete || key == ImGuiKey_Backspace) && pitchSel_ >= 0) { pitchEditorResetNote(static_cast<std::size_t>(pitchSel_)); return true; }
@@ -261,6 +275,9 @@ void App::drawPitchEditor() {
   ImGui::SameLine();
   if (ImGui::Button("Split note")) pitchEditorSplit(static_cast<std::size_t>(pitchSel_));
   ImGui::SetItemTooltip("Cuts the selected note in half; select a note by clicking it in the view");
+  ImGui::SameLine(); if (ImGui::Button("Select all")) pitchSelectAll();
+  ImGui::SetItemTooltip("Ctrl+A");
+  ImGui::SameLine(); if (ImGui::Button("Invert selection")) pitchInvertSelection();
   ImGui::SameLine(); if (ImGui::Button("Copy edits")) pitchCopyEdits(static_cast<std::size_t>(pitchSel_));
   ImGui::SetItemTooltip("Copies the pitch, straighten, level and length edits of the selected note (Ctrl+C)");
   ImGui::SameLine(); ImGui::BeginDisabled(!pitchClipValid_); if (ImGui::Button("Paste edits")) pitchPasteEdits(); ImGui::EndDisabled();

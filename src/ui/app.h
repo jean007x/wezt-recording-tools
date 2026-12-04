@@ -224,6 +224,8 @@ class App {
   std::vector<std::size_t> pitchTargets(std::size_t note) const;
   // Selects every note whose bar touches the box (frames, MIDI pitch); additive keeps the current selection. What the rubber band does on release.
   void pitchSelectBox(double frame0, double frame1, double midi0, double midi1, bool additive = false);
+  void pitchSelectAll();
+  void pitchInvertSelection();
   bool pitchCopyEdits(std::size_t note);   // remembers pitch, straighten, level and length edits of one note
   int pitchPasteEdits();                   // puts them on every selected note; returns how many
   void pitchEditorResetNote(std::size_t note);   // clears every edit on one note
