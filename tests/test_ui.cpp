@@ -857,6 +857,12 @@ int main() {
       app.pitchNotes()[0].shift = 0; app.pitchNotes()[0].moveFrames = 0;
       frames(app, 3);
     }
+    {  // audition: a throwaway track plays the edited clip; stopping removes it; the project's own tracks are untouched
+      const auto tracksBefore = s.trackCount();
+      CHECK(app.previewPitchEdit(true) && app.stemPreviewing() == 96 && s.trackCount() == tracksBefore + 1);
+      CHECK(app.previewPitchEdit(false) && app.stemPreviewing() != 96 && s.trackCount() == tracksBefore);
+      CHECK(s.track(t)->source->playlist().size() == 1 && !s.track(t)->source->playlist()[0].file.empty() == false);
+    }
     CHECK(app.pitchEditorApply());
     const auto list = s.track(t)->source->playlist();
     CHECK(list.size() == 1 && list[0].audio && list[0].file.find("pitch") != std::string::npos);

@@ -567,8 +567,8 @@ void App::drawEdit() {
       const float W = headerW - 4.f;
       const bool small = trackLevel_ == 0;
       // name (white box, as a dark-on-light field)
-      ImGui::SetCursorPos(ImVec2(14, 4));
-      ImGui::SetNextItemWidth(small ? 112.f : W - 38.f);
+      ImGui::SetCursorPos(ImVec2(st::px(14.f), st::px(4.f)));
+      ImGui::SetNextItemWidth(small ? st::px(112.f) : W - st::px(38.f));
       ImGui::PushStyleColor(ImGuiCol_FrameBg, col(0.94f, 0.95f, 0.97f));
       ImGui::PushStyleColor(ImGuiCol_Text, col(0.05f, 0.06f, 0.08f));
       ImGui::InputText("##name", &t->name);
@@ -576,42 +576,42 @@ void App::drawEdit() {
       if (ImGui::IsItemActive() || ImGui::IsItemClicked()) selTrack_ = id;
       const bool armed = t->source->armed();
       const ImU32 recRed = 0xFF2F2FD8;
-      auto sBtn = [&](const char* l, bool on, ImU32 c, float w) { return st::chip(l, on, c, ImVec2(w, 20.f)); };
+      auto sBtn = [&](const char* l, bool on, ImU32 c, float w) { return st::chip(l, on, c, ImVec2(st::px(w), st::px(20.f))); };
       // buttons row
-      ImGui::SetCursorPos(small ? ImVec2(132, 4) : ImVec2(14, 30));
+      ImGui::SetCursorPos(small ? ImVec2(st::px(132.f), st::px(4.f)) : ImVec2(st::px(14.f), st::px(30.f)));
       if (sBtn("R", armed, recRed, 22)) setArmGrouped(id, !armed);
       if (ImGui::IsItemHovered()) ImGui::SetTooltip("Record enable");
       if (!small) {
-        ImGui::SameLine(0, 2);
+        ImGui::SameLine(0, st::px(2.f));
         const auto mm = t->source->monitorMode();
         if (sBtn("P", trackPinned(id), 0xFFE0A030, 20)) togglePinned(id);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Pin: a pinned track stays at the top of the timeline while the others scroll");
-        ImGui::SameLine(0, 2);
+        ImGui::SameLine(0, st::px(2.f));
         if (sBtn("I", mm != session::MonitorMode::Auto, mm == session::MonitorMode::Input ? 0xFF3FA84A : 0xFF6A6A6A, 20)) cycleMonitor(id);
         if (ImGui::IsItemHovered())
           ImGui::SetTooltip("Input monitoring: %s\nClick to change: Auto (input while stopped or recording), Input (always), Off",
                             mm == session::MonitorMode::Auto ? "Auto" : mm == session::MonitorMode::Input ? "Input (always)" : "Off");
       }
-      ImGui::SameLine(0, 2);
+      ImGui::SameLine(0, st::px(2.f));
       if (sBtn("S", t->solo, 0xFF1EB4E8, 22)) setSoloGrouped(id, !t->solo);
-      ImGui::SameLine(0, 2);
+      ImGui::SameLine(0, st::px(2.f));
       if (sBtn("M", t->strip->muted(), 0xFFD2882F, 22)) setMuteGrouped(id, !t->strip->muted());
       if (!small) {
-        ImGui::SameLine(0, 6);
+        ImGui::SameLine(0, st::px(6.f));
         if (sBtn("wave", showWaves_, 0xFF8A8C92, 36)) showWaves_ = !showWaves_;
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Show waveforms or plain blocks");
-        ImGui::SameLine(0, 2);
+        ImGui::SameLine(0, st::px(2.f));
         if (sBtn(!showVolAuto_ ? "auto" : autoLane_ == 0 ? "vol" : autoLane_ == 1 ? "pan" : "mute", showVolAuto_, 0xFF3FA84A, 34)) {   // off -> volume -> pan -> off
           if (!showVolAuto_) { showVolAuto_ = true; autoLane_ = 0; } else if (autoLane_ < 2) ++autoLane_; else showVolAuto_ = false;
         }
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Automation on the timeline (click: volume, again: pan, again: mute, again: off). Click a lane to add a point, drag to move it, right-click to delete (while stopped)");
-        ImGui::SameLine(0, 2);
+        ImGui::SameLine(0, st::px(2.f));
         const bool au = t->strip->automationOn();
         if (sBtn(au ? "read" : "off", au, 0xFF3FA84A, 40)) t->strip->setAutomationOn(!au);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Automation: read or off");
       }
       // I/O boxes and vol / pan
-      const float rowY = small ? 30.f : 56.f;
+      const float rowY = st::px(small ? 30.f : 56.f);
       float db = t->strip->gainDb();
       if (!small) {
         ImGui::SetCursorPos(ImVec2(14, rowY));
@@ -620,22 +620,22 @@ void App::drawEdit() {
         ImGui::TextUnformatted(t->mono ? "In 1" : "In 1-2");
         ImGui::PopStyleColor();
         const session::Bus* ob = session_->bus(t->output);
-        ImGui::SetNextItemWidth(80);
+        ImGui::SetNextItemWidth(st::px(80.f));
         std::string outName = ob && t->output != session::kMaster ? ob->name : "Out 1-2";
         if (ImGui::BeginCombo("##out", outName.c_str())) {
           for (session::BusId bi : session_->busIds()) { const std::string n = bi == session::kMaster ? "Out 1-2" : session_->bus(bi)->name; if (ImGui::Selectable(n.c_str(), bi == t->output)) session_->setTrackOutput(id, bi); }
           ImGui::EndCombo();
         }
         ImGui::EndGroup();
-        ImGui::SameLine(0, 8);
+        ImGui::SameLine(0, st::px(8.f));
       } else ImGui::SetCursorPos(ImVec2(14, rowY));
       ImGui::BeginGroup();
-      ImGui::SetNextItemWidth(small ? 80.f : 76.f);
+      ImGui::SetNextItemWidth(small ? st::px(80.f) : st::px(76.f));
       if (ImGui::DragFloat("##vol", &db, 0.1f, -60.f, 12.f, "vol %.1f")) { const float d = db; forGroup(id, [&](TrackId, session::Track* tt) { tt->strip->setGainDb(d); }); }
       if (ImGui::IsItemClicked() && ImGui::GetIO().KeyAlt) t->strip->setGainDb(0.f);
-      ImGui::SameLine(0, 4);
+      ImGui::SameLine(0, st::px(4.f));
       int pan = static_cast<int>(std::lround(t->strip->pan() * 100.f));
-      ImGui::SetNextItemWidth(small ? 62.f : 56.f);
+      ImGui::SetNextItemWidth(small ? st::px(62.f) : st::px(56.f));
       if (ImGui::DragInt("##pan", &pan, 0.5f, -100, 100, "pan %d")) t->strip->setPan(static_cast<float>(pan) / 100.f);
       ImGui::EndGroup();
       {   // a small meter on the right edge of every track header, in the mixer's meter mode (peak, VU or K-System)

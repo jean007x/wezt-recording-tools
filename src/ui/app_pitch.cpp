@@ -68,6 +68,26 @@ bool App::pitchEditorMerge(std::size_t i) {
 
 void App::pitchEditorReset() { for (auto& n : pitchNotes_) { n.shift = 0; n.straighten = 0; n.gainDb = 0; n.moveFrames = 0; n.lengthRatio = 1.0; } }
 
+bool App::previewPitchEdit(bool on) {
+  stemStopPreview();
+  if (!on) return true;
+  if (pitchNotes_.empty() || pitchAudio_.frames == 0) { setStatus("Analyze a clip first"); return false; }
+  const AudioBuffer b = music::applyPitchNotes(pitchAudio_, session_->sampleRate(), pitchNotes_);   // the edited clip as mono, on a throwaway track
+  std::string err;
+  bool ok = false;
+  session::TrackId id = -1;
+  WEZT_PAUSED({
+    id = session_->addTrack("Pitch preview", false, {0, 1});
+    ok = id >= 0 && session_->addBufferClip(id, "pitch_preview", b, 0, &err) > 0;
+  });
+  if (!ok) { if (id >= 0) session_->removeTrack(id); setStatus("Preview: " + err); return false; }
+  session_->setSolo(id, true);
+  stemPreviewTrack_ = id; stemPreviewIdx_ = 96;
+  engine_->transport().locate(0);
+  engine_->transport().play();
+  return true;
+}
+
 bool App::pitchEditorApply() {
   if (pitchNotes_.empty() || pitchClipId_ < 0) { setStatus("Analyze a clip first"); return false; }
   bool any = false;
@@ -114,6 +134,8 @@ void App::drawPitchEditor() {
   ImGui::SetItemTooltip("Cuts the selected note in half; select a note by clicking it in the view");
   ImGui::SameLine(); if (ImGui::Button("Join with next")) pitchEditorMerge(static_cast<std::size_t>(pitchSel_));
   ImGui::EndDisabled();
+  ImGui::SameLine(); if (ImGui::Button(stemPreviewing() == 96 ? "Stop preview" : "Preview")) previewPitchEdit(stemPreviewing() != 96);
+  ImGui::SetItemTooltip("Plays the edited clip (as mono) on a temporary track; nothing is changed");
   ImGui::SameLine(); if (ImGui::Button("Apply")) pitchEditorApply();
   ImGui::EndDisabled();
   if (pitchNotes_.empty()) { ImGui::TextDisabled("No notes yet."); return; }

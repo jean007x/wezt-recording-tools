@@ -32,12 +32,12 @@ void App::drawMix() {
     int mode = static_cast<int>(meterMode());
     ImGui::TextDisabled("Meters");
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(90);
+    ImGui::SetNextItemWidth(style::px(90.f));
     if (ImGui::Combo("##metermode", &mode, kModes, 5)) setMeterMode(static_cast<MeterMode>(mode));
     if (meterMode() == MeterMode::Vu) {
       ImGui::SameLine();
       int ref = vuReferenceDb();
-      ImGui::SetNextItemWidth(150);
+      ImGui::SetNextItemWidth(style::px(150.f));
       if (ImGui::SliderInt("0 VU =##vuref", &ref, -24, -12, "%d dBFS")) setVuReferenceDb(ref);
     }
     ImGui::SameLine();
@@ -55,12 +55,12 @@ void App::drawMix() {
       style::vgrad(d, wp, ImVec2(wp.x + ws.x, wp.y + ws.y), col(0.19f, 0.195f, 0.21f), col(0.125f, 0.13f, 0.14f));
       style::vgrad(d, wp, ImVec2(wp.x + ws.x, wp.y + 12.f), style::shade(sc, 1.15f), style::shade(sc, 0.7f));
     }
-    ImGui::Dummy(ImVec2(0, 8));
+    ImGui::Dummy(ImVec2(0, style::px(8.f)));
     const bool selected = track && tid == selTrack_;
     if (selected) ImGui::GetWindowDrawList()->AddRect(ImGui::GetWindowPos(), ImVec2(ImGui::GetWindowPos().x + stripW, ImGui::GetWindowPos().y + ImGui::GetWindowHeight()), col(0.95f, 0.95f, 0.98f, 0.6f));
     if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(0) && track) selTrack_ = tid;
     // inserts and sends live in a fixed-height area so every fader lines up
-    ImGui::BeginChild("##routing", ImVec2(0, 172), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar);
+    ImGui::BeginChild("##routing", ImVec2(0, style::px(172.f)), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar);
     ImGui::TextDisabled("Inserts");
     if (track) {
       for (std::size_t i = 0; i < track->inserts.size(); ++i) {
@@ -68,7 +68,7 @@ void App::drawMix() {
         const auto& in = track->inserts[i];
         const bool offline = !in.instance;
         if (offline) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.9f, 0.5f, 0.3f, 1.f));
-        if (ImGui::Selectable(in.descriptor.name.c_str(), false, 0, ImVec2(stripW - 36, 0))) {
+        if (ImGui::Selectable(in.descriptor.name.c_str(), false, 0, ImVec2(stripW - style::px(36.f), 0))) {
           if (dynamic_cast<instruments::Sampler*>(in.instance)) { selTrack_ = tid; showSampler_ = true; }
         }
         if (offline) ImGui::PopStyleColor();
@@ -93,7 +93,7 @@ void App::drawMix() {
         const session::Bus* b = session_->bus(s.bus);
         ImGui::Text("%s", b ? b->name.c_str() : "?");
         float lv = s.levelDb;
-        ImGui::SetNextItemWidth(stripW - 16);
+        ImGui::SetNextItemWidth(stripW - style::px(16.f));
         if (ImGui::SliderFloat("##lv", &lv, -60.f, 6.f, "%.0f dB")) session_->setSendLevel(tid, i, lv);
         ImGui::PopID();
       }
@@ -116,7 +116,7 @@ void App::drawMix() {
       ImGui::TextUnformatted(track->mono ? "In 1" : "In 1-2");
       ImGui::PopStyleColor();
       const session::Bus* ob = session_->bus(track->output);
-      ImGui::SetNextItemWidth(stripW - 16);
+      ImGui::SetNextItemWidth(stripW - style::px(16.f));
       if (ImGui::BeginCombo("##out", ob && track->output != session::kMaster ? ob->name.c_str() : "Out 1-2")) {
         for (BusId b : busIds) { const std::string n = b == session::kMaster ? "Out 1-2" : session_->bus(b)->name; if (ImGui::Selectable(n.c_str(), b == track->output)) session_->setTrackOutput(tid, b); }
         ImGui::EndCombo();
@@ -124,22 +124,22 @@ void App::drawMix() {
     }
     {
       const bool au = strip->automationOn();
-      if (style::chip(au ? "auto: read" : "auto: off", au, 0xFF3FA84A, ImVec2(stripW - 16, 20))) strip->setAutomationOn(!au);
+      if (style::chip(au ? "auto: read" : "auto: off", au, 0xFF3FA84A, ImVec2(stripW - style::px(16.f), style::px(20.f)))) strip->setAutomationOn(!au);
     }
     // pan knob
     {
       float pan = strip->pan();
-      ImGui::SetCursorPosX((stripW - 40.f) * 0.5f);
+      ImGui::SetCursorPosX((stripW - style::px(40.f)) * 0.5f);
       if (style::knob("##pan", "pan", &pan, -1.f, 1.f, 0.f, "%+.2f", 0xFFE8B84A, 30.f, true)) strip->setPan(pan);
     }
     // mute / solo / rec
-    if (toggle("M", strip->muted(), ImVec4(0.2f, 0.45f, 0.7f, 1.f), ImVec2(30, 22))) { if (track) setMuteGrouped(tid, !strip->muted()); else strip->setMute(!strip->muted()); }
+    if (toggle("M", strip->muted(), ImVec4(0.2f, 0.45f, 0.7f, 1.f), ImVec2(style::px(30.f), style::px(22.f)))) { if (track) setMuteGrouped(tid, !strip->muted()); else strip->setMute(!strip->muted()); }
     if (track) {
       ImGui::SameLine();
-      if (toggle("S", track->solo, ImVec4(0.8f, 0.7f, 0.1f, 1.f), ImVec2(30, 22))) setSoloGrouped(tid, !track->solo);
+      if (toggle("S", track->solo, ImVec4(0.8f, 0.7f, 0.1f, 1.f), ImVec2(style::px(30.f), style::px(22.f)))) setSoloGrouped(tid, !track->solo);
       ImGui::SameLine();
       const bool armed = track->source->armed();
-      if (toggle("R", armed, ImVec4(0.8f, 0.1f, 0.1f, 1.f), ImVec2(30, 22))) setArmGrouped(tid, !armed);
+      if (toggle("R", armed, ImVec4(0.8f, 0.1f, 0.1f, 1.f), ImVec2(style::px(30.f), style::px(22.f)))) setArmGrouped(tid, !armed);
     }
     // fader + meter
     float db = strip->gainDb();
@@ -167,7 +167,7 @@ void App::drawMix() {
     else ImGui::TextDisabled("%.1f dB  %+.1f", static_cast<double>(db), static_cast<double>(std::max(meterReading(strip, 0), meterReading(strip, 1))));
     // name
     if (track) {
-      ImGui::SetNextItemWidth(stripW - 16);
+      ImGui::SetNextItemWidth(stripW - style::px(16.f));
       ImGui::PushStyleColor(ImGuiCol_FrameBg, style::shade(sc, 0.55f, 255));
       ImGui::InputText("##nm", &track->name);
       ImGui::PopStyleColor();
