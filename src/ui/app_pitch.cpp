@@ -106,6 +106,23 @@ void App::pitchEditorSetLevel(std::size_t i, double db) {
   if (i < pitchNotes_.size() && std::isfinite(db)) pitchNotes_[i].gainDb = std::clamp(db, -24.0, 12.0);
 }
 
+void App::pitchEditorResetNote(std::size_t i) {
+  if (i >= pitchNotes_.size()) return;
+  auto& n = pitchNotes_[i];
+  n.shift = 0; n.straighten = 0; n.gainDb = 0; n.moveFrames = 0; n.lengthRatio = 1.0;
+  pitchEditorCommit();
+}
+
+bool App::pitchHandleKey(int key, bool ctrl, bool shift) {
+  if (pitchNotes_.empty()) return false;
+  if (ctrl && key == ImGuiKey_Z) return shift ? pitchEditorRedo() || true : pitchEditorUndo() || true;
+  if (ctrl && key == ImGuiKey_Y) { pitchEditorRedo(); return true; }
+  if (!ctrl && (key == ImGuiKey_Delete || key == ImGuiKey_Backspace) && pitchSel_ >= 0) { pitchEditorResetNote(static_cast<std::size_t>(pitchSel_)); return true; }
+  return false;
+}
+
+bool App::pitchKeysActive() const { return !pitchNotes_.empty() && ImGui::GetFrameCount() - pitchFocusFrame_ <= 1; }
+
 void App::pitchEditorReset() { for (auto& n : pitchNotes_) { n.shift = 0; n.straighten = 0; n.gainDb = 0; n.moveFrames = 0; n.lengthRatio = 1.0; } pitchEditorCommit(); }
 
 bool App::editPitchOfSelection() {
@@ -178,6 +195,9 @@ void App::drawPitchEditor() {
   ImGui::SameLine(); ImGui::BeginDisabled(pitchHistPos_ <= 0); if (ImGui::Button("Undo edit")) pitchEditorUndo(); ImGui::EndDisabled();
   ImGui::SameLine(); ImGui::BeginDisabled(pitchHistPos_ + 1 >= static_cast<int>(pitchHist_.size())); if (ImGui::Button("Redo edit")) pitchEditorRedo(); ImGui::EndDisabled();
   ImGui::SameLine(); ImGui::BeginDisabled(pitchSel_ < 0);
+  if (ImGui::Button("Reset note")) pitchEditorResetNote(static_cast<std::size_t>(pitchSel_));
+  ImGui::SetItemTooltip("Clears every edit on the selected note (Delete does the same)");
+  ImGui::SameLine();
   if (ImGui::Button("Split note")) pitchEditorSplit(static_cast<std::size_t>(pitchSel_));
   ImGui::SetItemTooltip("Cuts the selected note in half; select a note by clicking it in the view");
   ImGui::SameLine(); if (ImGui::Button("Join with next")) pitchEditorMerge(static_cast<std::size_t>(pitchSel_));
@@ -186,6 +206,7 @@ void App::drawPitchEditor() {
   ImGui::SetItemTooltip("Plays the edited clip (as mono) on a temporary track; nothing is changed");
   ImGui::SameLine(); if (ImGui::Button("Apply")) pitchEditorApply();
   ImGui::EndDisabled();
+  if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) pitchFocusFrame_ = ImGui::GetFrameCount();   // Ctrl+Z, Ctrl+Shift+Z and Delete act here while this window has focus
   if (pitchNotes_.empty()) { ImGui::TextDisabled("No notes yet."); return; }
   struct Commit { App* a; ~Commit() { if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) a->pitchEditorCommit(); } } commitAtEnd{this};   // a drag or slider move becomes one step when the button is released
   const double rate = session_->sampleRate();

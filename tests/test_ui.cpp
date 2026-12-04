@@ -878,6 +878,29 @@ int main() {
       app.pitchEditorSnap(0, false, false, 1.0);                                    // back to the setup the rest of this block expects
       app.pitchNotes()[2].shift = 2.0;
     }
+    {  // per-note reset and the editor's keys
+      app.pitchEditorReset();
+      app.pitchNotes()[1].shift = 1.5; app.pitchNotes()[1].gainDb = -4.0; app.pitchNotes()[1].lengthRatio = 1.2; app.pitchNotes()[0].shift = 1.0;
+      app.pitchEditorCommit();
+      app.pitchEditorResetNote(1);
+      CHECK(app.pitchNotes()[1].shift == 0 && app.pitchNotes()[1].gainDb == 0 && app.pitchNotes()[1].lengthRatio == 1.0 && app.pitchNotes()[0].shift == 1.0);   // only that note
+      app.pitchEditorResetNote(50);                                                  // no such note: ignored
+      CHECK(app.pitchHandleKey(ImGuiKey_Z, true, false) && app.pitchNotes()[1].shift == 1.5);          // Ctrl+Z undoes the note reset
+      CHECK(app.pitchHandleKey(ImGuiKey_Z, true, true) && app.pitchNotes()[1].shift == 0);             // Ctrl+Shift+Z redoes it
+      CHECK(app.pitchHandleKey(ImGuiKey_Z, true, false));
+      CHECK(app.pitchHandleKey(ImGuiKey_Y, true, false) && app.pitchNotes()[1].shift == 0);            // Ctrl+Y redoes too
+      app.pitchNotes()[1].shift = 2.0; app.pitchEditorCommit();
+      CHECK(app.pitchEditorSplit(1) && app.pitchEditorMerge(1));                     // leaves note 1 selected
+      app.pitchNotes()[1].shift = 2.0; app.pitchEditorCommit();
+      CHECK(app.pitchSelected() == 1 && app.pitchHandleKey(ImGuiKey_Delete, false, false) && app.pitchNotes()[1].shift == 0);   // Delete resets the selected note
+      CHECK(!app.pitchHandleKey(ImGuiKey_A, false, false));                          // other keys are left to the program
+      app.openExtension("pitch", false); frames(app, 4);
+      CHECK(!app.pitchKeysActive());                                                 // a closed window never takes keys
+      app.openExtension("pitch"); frames(app, 2);
+      app.pitchEditorReset();
+      app.pitchEditorSnap(0, false, false, 1.0);
+      app.pitchNotes()[2].shift = 2.0;
+    }
     {  // level bars: the same limits as the slider
       app.pitchEditorSetLevel(0, -6.0); CHECK(app.pitchNotes()[0].gainDb == -6.0);
       app.pitchEditorSetLevel(0, 99.0); CHECK(app.pitchNotes()[0].gainDb == 12.0);

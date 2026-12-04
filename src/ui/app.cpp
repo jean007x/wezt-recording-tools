@@ -954,6 +954,7 @@ void App::handleKeys() {
   for (int k = 1; k <= static_cast<int>(Key::End); ++k) {
     const ImGuiKey ik = toImGui(static_cast<Key>(k));
     if (ik == ImGuiKey_None || !ImGui::IsKeyPressed(ik, false)) continue;
+    if (pitchKeysActive() && pitchHandleKey(ik, io.KeyCtrl, io.KeyShift)) return;   // the Pitch Editor has focus: its own undo and delete come first
     // a chord with keys we do not map (e.g. Shift+F4) also tries the version without extra Shift
     if (auto cmd = keymap_.lookup({static_cast<Key>(k), mods})) { execute(*cmd); return; }
   }
