@@ -932,6 +932,44 @@ int main() {
       app.pitchNotes()[2].shift = 2.0;
       frames(app, 3);
     }
+    {  // rubber band and copy/paste of note edits
+      app.pitchEditorReset();
+      app.pitchSelect(-1, false);
+      const auto& N = app.pitchNotes();
+      const double fa = static_cast<double>(N[0].start), fb = static_cast<double>(N[1].end);
+      app.pitchSelectBox(fa - 100, fb + 100, 50, 80);                               // a box over the first two notes
+      CHECK(app.pitchSelection() == std::set<int>({0, 1}) && app.pitchSelected() == 1);
+      app.pitchSelectBox(static_cast<double>(N[2].start), static_cast<double>(N[2].end), 50, 80, true);    // additive: the third joins
+      CHECK(app.pitchSelection().size() == 3);
+      app.pitchSelectBox(fa, fb, N[0].midi + 5.0, N[0].midi + 9.0);                 // above every note: nothing
+      CHECK(app.pitchSelection().empty() && app.pitchSelected() == -1);
+      app.pitchSelectBox(fb + 400000, fb + 500000, 0, 127);                         // right of every note: nothing
+      CHECK(app.pitchSelection().empty());
+      app.pitchSelectBox(static_cast<double>(N[1].end) + 100, static_cast<double>(N[0].start) - 100, N[2].midi + 1, N[0].midi - 1);   // corners given backwards
+      CHECK(app.pitchSelection().size() >= 1);
+      app.pitchNotes()[1].moveFrames = 24000;                                       // the box follows where a moved note is drawn now
+      app.pitchSelectBox(static_cast<double>(N[1].start) + 24000, static_cast<double>(N[1].end) + 24000, N[1].midi - 1, N[1].midi + 1);
+      CHECK(app.pitchSelection().count(1));
+      app.pitchNotes()[1].moveFrames = 0;
+      // copy and paste
+      app.pitchEditorReset();
+      app.pitchNotes()[0].shift = 1.5; app.pitchNotes()[0].straighten = 0.4; app.pitchNotes()[0].gainDb = -3.0; app.pitchNotes()[0].lengthRatio = 1.2; app.pitchNotes()[0].moveFrames = 960;
+      app.pitchEditorCommit();
+      app.pitchSelect(-1, false);
+      CHECK(!app.pitchCopyEdits(99) && app.pitchPasteEdits() == 0);                 // nothing copied yet / nothing selected
+      CHECK(app.pitchCopyEdits(0));
+      CHECK(app.pitchPasteEdits() == 0);                                            // nothing selected
+      app.pitchSelect(1, false); app.pitchSelect(2, true);
+      CHECK(app.pitchPasteEdits() == 2);
+      for (int k : {1, 2}) { const auto& n = app.pitchNotes()[static_cast<std::size_t>(k)]; CHECK(n.shift == 1.5 && n.straighten == 0.4 && n.gainDb == -3.0 && n.lengthRatio == 1.2 && n.moveFrames == 0); }   // position is not copied
+      CHECK(app.pitchEditorUndo() && app.pitchNotes()[1].shift == 0 && app.pitchNotes()[2].gainDb == 0);   // one undo step
+      app.pitchSelect(2, false);
+      CHECK(app.pitchHandleKey(ImGuiKey_C, true, false) && app.pitchHandleKey(ImGuiKey_V, true, false));
+      app.pitchEditorReset();
+      app.pitchEditorSnap(0, false, false, 1.0);
+      app.pitchNotes()[2].shift = 2.0;
+      frames(app, 3);
+    }
     {  // level bars: the same limits as the slider
       app.pitchEditorSetLevel(0, -6.0); CHECK(app.pitchNotes()[0].gainDb == -6.0);
       app.pitchEditorSetLevel(0, 99.0); CHECK(app.pitchNotes()[0].gainDb == 12.0);
