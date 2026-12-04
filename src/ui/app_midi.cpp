@@ -469,14 +469,14 @@ const char* kInstruments[] = {"keys", "bass", "pad", "lead", "pluck", "drums"};
 }  // namespace
 
 void App::drawPianoRollWindow() {
-  ImGui::SetNextWindowSize(ImVec2(900, 520), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSize(ImVec2(style::px(900.f), style::px(520.f)), ImGuiCond_FirstUseEver);
   if (!ImGui::Begin("Piano Roll", &showPianoRoll_)) { ImGui::End(); return; }
   const bool focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
 
   // ---- toolbar: part, instrument, tools
   if (ImGui::Button("New part")) newMidiPart("");
   ImGui::SameLine();
-  ImGui::SetNextItemWidth(150);
+  ImGui::SetNextItemWidth(style::px(150.f));
   const std::string cur = selPart_ >= 0 ? midiParts_[static_cast<std::size_t>(selPart_)].name : "(no part)";
   if (ImGui::BeginCombo("##part", cur.c_str())) {
     for (int i = 0; i < static_cast<int>(midiParts_.size()); ++i) if (ImGui::Selectable((midiParts_[static_cast<std::size_t>(i)].name + "##p" + std::to_string(i)).c_str(), i == selPart_)) selectMidiPart(i);
@@ -484,13 +484,13 @@ void App::drawPianoRollWindow() {
   }
   if (selPart_ >= 0) {
     MidiPart& part = midiParts_[static_cast<std::size_t>(selPart_)];
-    ImGui::SameLine(); ImGui::SetNextItemWidth(110); ImGui::InputText("##pname", &part.name);
-    ImGui::SameLine(); ImGui::SetNextItemWidth(80);
+    ImGui::SameLine(); ImGui::SetNextItemWidth(style::px(110.f)); ImGui::InputText("##pname", &part.name);
+    ImGui::SameLine(); ImGui::SetNextItemWidth(style::px(80.f));
     if (ImGui::BeginCombo("##inst", part.instrument.c_str())) {
       for (const char* n : kInstruments) if (ImGui::Selectable(n, part.instrument == n)) { part.instrument = n; part.clip.channel = part.instrument == "drums" ? 9 : 0; }
       ImGui::EndCombo();
     }
-    ImGui::SameLine(); ImGui::SetNextItemWidth(150);
+    ImGui::SameLine(); ImGui::SetNextItemWidth(style::px(150.f));
     {
       const std::string liveCur = part.liveTrack.empty() ? "Play on: (render only)" : "Play on: " + part.liveTrack;
       if (ImGui::BeginCombo("##live", liveCur.c_str())) {
@@ -505,10 +505,10 @@ void App::drawPianoRollWindow() {
     ImGui::SameLine(); if (ImGui::Button("Delete part")) { removeMidiPart(selPart_); }
   }
   ImGui::SameLine(); ImGui::Checkbox("Draw", &rollDraw_);
-  ImGui::SameLine(); ImGui::SetNextItemWidth(60);
+  ImGui::SameLine(); ImGui::SetNextItemWidth(style::px(60.f));
   if (ImGui::BeginCombo("##g", kRollGridNames[rollGridIdx_ % 4])) { for (int i = 0; i < 4; ++i) if (ImGui::Selectable(kRollGridNames[i], i == rollGridIdx_)) rollGridIdx_ = i; ImGui::EndCombo(); }
-  ImGui::SameLine(); ImGui::SetNextItemWidth(90); ImGui::SliderFloat("##zoom", &rollPxPerBeat_, 16.f, 200.f, "zoom %.0f");
-  ImGui::SetNextItemWidth(220);   // its own row: the toolbar above already fills the window
+  ImGui::SameLine(); ImGui::SetNextItemWidth(style::px(90.f)); ImGui::SliderFloat("##zoom", &rollPxPerBeat_, 16.f, 200.f, "zoom %.0f");
+  ImGui::SetNextItemWidth(style::px(220.f));   // its own row: the toolbar above already fills the window
   if (ImGui::BeginCombo("##midiin", hwMidi_ ? hardwareMidiName().c_str() : "MIDI keyboard: none")) {   // device chooser
     if (ImGui::Selectable("none", !hwMidi_)) { closeHardwareMidi(); hwTried_ = true; }   // hwTried_: do not reopen it by itself
     const auto devices = midi::listMidiInputs();
@@ -517,7 +517,7 @@ void App::drawPianoRollWindow() {
     if (devices.empty()) ImGui::TextDisabled("no MIDI input devices found");
     ImGui::EndCombo();
   }
-  ImGui::SameLine(); ImGui::SetNextItemWidth(220);
+  ImGui::SameLine(); ImGui::SetNextItemWidth(style::px(220.f));
   if (ImGui::BeginCombo("##midiout", hwOut_ ? hwOut_->name().c_str() : "MIDI out: none")) {   // the output chooser
     if (ImGui::Selectable("none", !hwOut_)) closeMidiOut();
     const auto outs = midi::listMidiOutputs();
@@ -536,37 +536,37 @@ void App::drawPianoRollWindow() {
   if (selPart_ >= 0 && ImGui::TreeNode("Real-Time Properties")) {
     MidiPart& mp = midiParts_[static_cast<std::size_t>(selPart_)];
     ImGui::TextDisabled("Applied when the part plays; the notes themselves stay as they are.");
-    ImGui::SetNextItemWidth(160); ImGui::SliderInt("transpose", &mp.rt.transpose, -24, 24, "%d semitones");
-    ImGui::SetNextItemWidth(160); ImGui::SliderInt("velocity", &mp.rt.velocity, -60, 60, "%+d");
+    ImGui::SetNextItemWidth(style::px(160.f)); ImGui::SliderInt("transpose", &mp.rt.transpose, -24, 24, "%d semitones");
+    ImGui::SetNextItemWidth(style::px(160.f)); ImGui::SliderInt("velocity", &mp.rt.velocity, -60, 60, "%+d");
     float lp = static_cast<float>(mp.rt.lengthPct);
-    ImGui::SetNextItemWidth(160); if (ImGui::SliderFloat("length", &lp, 10.f, 200.f, "%.0f %%")) mp.rt.lengthPct = lp;
+    ImGui::SetNextItemWidth(style::px(160.f)); if (ImGui::SliderFloat("length", &lp, 10.f, 200.f, "%.0f %%")) mp.rt.lengthPct = lp;
     static const char* kRtGrids[] = {"off", "1/4", "1/8", "1/16", "1/32"};
     static const double kRtVals[] = {0.0, 1.0, 0.5, 0.25, 0.125};
     int gi = 0; for (int i = 0; i < 5; ++i) if (std::fabs(mp.rt.quantizeGrid - kRtVals[i]) < 1e-9) gi = i;
-    ImGui::SetNextItemWidth(100); if (ImGui::Combo("quantize", &gi, kRtGrids, 5)) mp.rt.quantizeGrid = kRtVals[gi];
+    ImGui::SetNextItemWidth(style::px(100.f)); if (ImGui::Combo("quantize", &gi, kRtGrids, 5)) mp.rt.quantizeGrid = kRtVals[gi];
     float sg = static_cast<float>(mp.rt.strength);
-    if (mp.rt.quantizeGrid > 0) { ImGui::SameLine(); ImGui::SetNextItemWidth(100); if (ImGui::SliderFloat("strength", &sg, 0.f, 1.f, "%.2f")) mp.rt.strength = sg; }
+    if (mp.rt.quantizeGrid > 0) { ImGui::SameLine(); ImGui::SetNextItemWidth(style::px(100.f)); if (ImGui::SliderFloat("strength", &sg, 0.f, 1.f, "%.2f")) mp.rt.strength = sg; }
     if (ImGui::Button("Reset")) mp.rt = music::RealTime{};
     ImGui::TreePop();
   }
   if (selPart_ >= 0) {
     static const char* kVoices[] = {"bass", "tenor", "alto", "soprano"};
-    ImGui::SetNextItemWidth(360); ImGui::InputTextWithHint("##lyr", "Lyrics (use - between syllables, e.g. won-der-ful)", &rollLyrics_);
-    ImGui::SameLine(); ImGui::SetNextItemWidth(80);
+    ImGui::SetNextItemWidth(style::px(360.f)); ImGui::InputTextWithHint("##lyr", "Lyrics (use - between syllables, e.g. won-der-ful)", &rollLyrics_);
+    ImGui::SameLine(); ImGui::SetNextItemWidth(style::px(80.f));
     if (ImGui::BeginCombo("##voice", kVoices[rollVoice_ % 4])) { for (int v = 0; v < 4; ++v) if (ImGui::Selectable(kVoices[v], v == rollVoice_)) rollVoice_ = v; ImGui::EndCombo(); }
-    ImGui::SameLine(); ImGui::SetNextItemWidth(70); ImGui::SliderInt("##choir", &rollChoir_, 1, 8, "%d voices");
-    ImGui::SameLine(); ImGui::SetNextItemWidth(80); ImGui::SliderFloat("##human", &rollHuman_, 0.f, 1.f, "human %.2f");
+    ImGui::SameLine(); ImGui::SetNextItemWidth(style::px(70.f)); ImGui::SliderInt("##choir", &rollChoir_, 1, 8, "%d voices");
+    ImGui::SameLine(); ImGui::SetNextItemWidth(style::px(80.f)); ImGui::SliderFloat("##human", &rollHuman_, 0.f, 1.f, "human %.2f");
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("How much the pitch, timing, loudness and vibrato wander like a real singer. 0 is machine-steady.");
-    ImGui::SameLine(); ImGui::SetNextItemWidth(70); ImGui::SliderFloat("##room", &rollRoom_, 0.f, 1.f, "room %.2f");
+    ImGui::SameLine(); ImGui::SetNextItemWidth(style::px(70.f)); ImGui::SliderFloat("##room", &rollRoom_, 0.f, 1.f, "room %.2f");
     {
       const auto names = voice::characterNames();
-      ImGui::SetNextItemWidth(130);
+      ImGui::SetNextItemWidth(style::px(130.f));
       if (ImGui::BeginCombo("##char", rollChar_ > 0 ? names[static_cast<std::size_t>(rollChar_ - 1) % names.size()].c_str() : "character: none")) {
         if (ImGui::Selectable("none (just the voice type)", rollChar_ == 0)) rollChar_ = 0;
         for (std::size_t k = 0; k < names.size(); ++k) if (ImGui::Selectable(names[k].c_str(), rollChar_ == static_cast<int>(k) + 1)) rollChar_ = static_cast<int>(k) + 1;
         ImGui::EndCombo();
       }
-      ImGui::SameLine(); ImGui::SetNextItemWidth(130);
+      ImGui::SameLine(); ImGui::SetNextItemWidth(style::px(130.f));
       if (ImGui::BeginCombo("##bank", rollBank_.empty() ? "vowels: synthesizer" : rollBank_.c_str())) {
         if (ImGui::Selectable("synthesizer", rollBank_.empty())) rollBank_.clear();
         std::error_code ec;
@@ -584,18 +584,19 @@ void App::drawPianoRollWindow() {
   if (selPart_ < 0) { ImGui::TextDisabled("Make a part with New part, or ask the assistant for a melody, then import its .mid file."); ImGui::End(); return; }
 
   const double grid = static_cast<double>(kRollGrids[rollGridIdx_ % 4]);
-  const float keysW = 54.f, rulerH = 18.f, velH = 56.f;
+  const float rowPx = rollRowH_ * style::px(1.f);   // one key row, in pixels (the zoom is kept as a density-free number)
+  const float keysW = style::px(54.f), rulerH = style::px(18.f), velH = style::px(56.f);
   const ImVec2 avail = ImGui::GetContentRegionAvail();
   const ImVec2 origin = ImGui::GetCursorScreenPos();
-  const float gridW = std::max(100.f, avail.x - keysW), gridH = std::max(80.f, avail.y - rulerH - velH - 6.f);
+  const float gridW = std::max(style::px(100.f), avail.x - keysW), gridH = std::max(style::px(80.f), avail.y - rulerH - velH - style::px(6.f));
   ImDrawList* dl = ImGui::GetWindowDrawList();
-  const int rows = std::max(1, static_cast<int>(gridH / rollRowH_));
+  const int rows = std::max(1, static_cast<int>(gridH / rowPx));
   const double beatsVisible = gridW / rollPxPerBeat_;
   const ImVec2 g0(origin.x + keysW, origin.y + rulerH);   // top-left of the note grid
-  auto pitchAtY = [&](float y) { return rollTopPitch_ - static_cast<int>(std::floor((y - g0.y) / rollRowH_)); };
+  auto pitchAtY = [&](float y) { return rollTopPitch_ - static_cast<int>(std::floor((y - g0.y) / rowPx)); };
   auto beatAtX = [&](float x) { return static_cast<double>(rollScrollBeat_) + (x - g0.x) / rollPxPerBeat_; };
   auto xOfBeat = [&](double b) { return g0.x + static_cast<float>((b - rollScrollBeat_) * rollPxPerBeat_); };
-  auto yOfPitch = [&](int p) { return g0.y + (rollTopPitch_ - p) * rollRowH_; };
+  auto yOfPitch = [&](int p) { return g0.y + (rollTopPitch_ - p) * rowPx; };
 
   // ---- ruler and grid
   dl->AddRectFilled(ImVec2(origin.x, origin.y), ImVec2(origin.x + keysW + gridW, origin.y + rulerH), IM_COL32(38, 40, 46, 255));
@@ -603,11 +604,11 @@ void App::drawPianoRollWindow() {
   for (int r = 0; r < rows; ++r) {
     const int p = rollTopPitch_ - r;
     if (p < 0 || p > 127) continue;
-    const float y = g0.y + r * rollRowH_;
-    dl->AddRectFilled(ImVec2(g0.x, y), ImVec2(g0.x + gridW, y + rollRowH_), isBlack(p) ? IM_COL32(32, 33, 38, 255) : IM_COL32(40, 42, 48, 255));
+    const float y = g0.y + r * rowPx;
+    dl->AddRectFilled(ImVec2(g0.x, y), ImVec2(g0.x + gridW, y + rowPx), isBlack(p) ? IM_COL32(32, 33, 38, 255) : IM_COL32(40, 42, 48, 255));
     dl->AddLine(ImVec2(g0.x, y), ImVec2(g0.x + gridW, y), p % 12 == 0 ? IM_COL32(90, 92, 100, 255) : IM_COL32(50, 52, 58, 255));
-    dl->AddRectFilled(ImVec2(origin.x, y), ImVec2(origin.x + keysW, y + rollRowH_), isBlack(p) ? IM_COL32(30, 30, 34, 255) : IM_COL32(225, 225, 228, 255));
-    dl->AddRect(ImVec2(origin.x, y), ImVec2(origin.x + keysW, y + rollRowH_), IM_COL32(70, 70, 76, 255));
+    dl->AddRectFilled(ImVec2(origin.x, y), ImVec2(origin.x + keysW, y + rowPx), isBlack(p) ? IM_COL32(30, 30, 34, 255) : IM_COL32(225, 225, 228, 255));
+    dl->AddRect(ImVec2(origin.x, y), ImVec2(origin.x + keysW, y + rowPx), IM_COL32(70, 70, 76, 255));
     if (p % 12 == 0) { char b[8]; std::snprintf(b, sizeof b, "C%d", p / 12 - 1); dl->AddText(ImVec2(origin.x + 4, y), IM_COL32(40, 40, 44, 255), b); }
   }
   const double firstBeat = std::floor(rollScrollBeat_ / grid) * grid;
@@ -628,8 +629,8 @@ void App::drawPianoRollWindow() {
     if (x1 < g0.x || x0 > g0.x + gridW) continue;
     const float k = 0.55f + 0.45f * static_cast<float>(n.velocity) / 127.f;
     const ImU32 col = roll_.selected(i) ? IM_COL32(255, 210, 90, 255) : style::shade(base, k, 255);
-    dl->AddRectFilled(ImVec2(std::max(x0, g0.x), y0 + 1), ImVec2(std::min(x1, g0.x + gridW), y0 + rollRowH_ - 1), col, 2.f);
-    dl->AddRect(ImVec2(std::max(x0, g0.x), y0 + 1), ImVec2(std::min(x1, g0.x + gridW), y0 + rollRowH_ - 1), IM_COL32(0, 0, 0, 160), 2.f);
+    dl->AddRectFilled(ImVec2(std::max(x0, g0.x), y0 + 1), ImVec2(std::min(x1, g0.x + gridW), y0 + rowPx - 1), col, 2.f);
+    dl->AddRect(ImVec2(std::max(x0, g0.x), y0 + 1), ImVec2(std::min(x1, g0.x + gridW), y0 + rowPx - 1), IM_COL32(0, 0, 0, 160), 2.f);
   }
   // playhead (the part is assumed to start at the beginning of the session)
   {
@@ -712,8 +713,8 @@ void App::drawPianoRollWindow() {
     } else if (previewKey_ >= 0 && previewOffAt_ < 0) previewNote(previewKey_, false);
     if (previewKey_ >= 0 && previewKey_ <= rollTopPitch_ && previewKey_ > rollTopPitch_ - rows) {
       const float y = yOfPitch(previewKey_);
-      dl->AddRectFilled(ImVec2(origin.x, y), ImVec2(origin.x + keysW, y + rollRowH_), IM_COL32(255, 190, 70, 255));
-      dl->AddRect(ImVec2(origin.x, y), ImVec2(origin.x + keysW, y + rollRowH_), IM_COL32(60, 40, 0, 255));
+      dl->AddRectFilled(ImVec2(origin.x, y), ImVec2(origin.x + keysW, y + rowPx), IM_COL32(255, 190, 70, 255));
+      dl->AddRect(ImVec2(origin.x, y), ImVec2(origin.x + keysW, y + rowPx), IM_COL32(60, 40, 0, 255));
     }
   }
 
@@ -787,21 +788,21 @@ void drawRest(ImDrawList* dl, float x, float yTopLine, float sp, int value, ImU3
 }  // namespace
 
 void App::drawScoreWindow() {
-  ImGui::SetNextWindowSize(ImVec2(900, 420), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSize(ImVec2(style::px(900.f), style::px(420.f)), ImGuiCond_FirstUseEver);
   if (!ImGui::Begin("Score", &showScore_)) { ImGui::End(); return; }
   if (selPart_ < 0) { ImGui::TextDisabled("Select a MIDI part (Piano Roll window) to see it as notation."); ImGui::End(); return; }
   static const char* kRoots[12] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
   static const char* kModes[6] = {"major", "minor", "dorian", "phrygian", "lydian", "mixolydian"};
-  ImGui::SetNextItemWidth(60); if (ImGui::BeginCombo("##kr", kRoots[scoreKeyRoot_ % 12])) { for (int i = 0; i < 12; ++i) if (ImGui::Selectable(kRoots[i], i == scoreKeyRoot_)) scoreKeyRoot_ = i; ImGui::EndCombo(); }
-  ImGui::SameLine(); ImGui::SetNextItemWidth(100); if (ImGui::BeginCombo("##km", kModes[scoreKeyMode_ % 6])) { for (int i = 0; i < 6; ++i) if (ImGui::Selectable(kModes[i], i == scoreKeyMode_)) scoreKeyMode_ = i; ImGui::EndCombo(); }
-  ImGui::SameLine(); ImGui::SetNextItemWidth(70); if (ImGui::BeginCombo("##clef", scoreClef_ < 0 ? "auto" : scoreClef_ == 0 ? "treble" : "bass")) { if (ImGui::Selectable("auto")) scoreClef_ = -1; if (ImGui::Selectable("treble")) scoreClef_ = 0; if (ImGui::Selectable("bass")) scoreClef_ = 1; ImGui::EndCombo(); }
-  ImGui::SameLine(); ImGui::SetNextItemWidth(60); ImGui::SliderInt("beats/bar", &scoreBeatsPerBar_, 2, 7);
+  ImGui::SetNextItemWidth(style::px(60.f)); if (ImGui::BeginCombo("##kr", kRoots[scoreKeyRoot_ % 12])) { for (int i = 0; i < 12; ++i) if (ImGui::Selectable(kRoots[i], i == scoreKeyRoot_)) scoreKeyRoot_ = i; ImGui::EndCombo(); }
+  ImGui::SameLine(); ImGui::SetNextItemWidth(style::px(100.f)); if (ImGui::BeginCombo("##km", kModes[scoreKeyMode_ % 6])) { for (int i = 0; i < 6; ++i) if (ImGui::Selectable(kModes[i], i == scoreKeyMode_)) scoreKeyMode_ = i; ImGui::EndCombo(); }
+  ImGui::SameLine(); ImGui::SetNextItemWidth(style::px(70.f)); if (ImGui::BeginCombo("##clef", scoreClef_ < 0 ? "auto" : scoreClef_ == 0 ? "treble" : "bass")) { if (ImGui::Selectable("auto")) scoreClef_ = -1; if (ImGui::Selectable("treble")) scoreClef_ = 0; if (ImGui::Selectable("bass")) scoreClef_ = 1; ImGui::EndCombo(); }
+  ImGui::SameLine(); ImGui::SetNextItemWidth(style::px(60.f)); ImGui::SliderInt("beats/bar", &scoreBeatsPerBar_, 2, 7);
   ImGui::SameLine(); ImGui::TextDisabled("%s", midiParts_[static_cast<std::size_t>(selPart_)].name.c_str());
 
   music::Key key; key.root = scoreKeyRoot_ % 12; key.mode = static_cast<music::Mode>(scoreKeyMode_ % 6);
   const music::Score sc = music::engrave(roll_.clip(), key, scoreBeatsPerBar_, scoreClef_);
 
-  ImGui::BeginChild("##scorearea", ImVec2(0, 0), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
+  ImGui::BeginChild("##scorearea", ImVec2(style::px(0.f), style::px(0.f)), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
   ImDrawList* dl = ImGui::GetWindowDrawList();
   const ImVec2 p0 = ImGui::GetCursorScreenPos();
   const float width = ImGui::GetContentRegionAvail().x;

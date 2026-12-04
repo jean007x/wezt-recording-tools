@@ -213,6 +213,7 @@ class App {
   bool pitchEditorSplit(std::size_t note, long long atFrame = -1);   // cut a note in two (default: in the middle); the halves are measured again
   bool pitchEditorMerge(std::size_t note);                            // join a note with the next one
   void pitchEditorReset();
+  bool editPitchOfSelection();      // the clip menu's "Edit pitch of notes...": opens the Pitch Editor and analyzes the selected clip
   bool previewPitchEdit(bool on);   // plays the edited clip on a throwaway track (sentinel 96) until stopped
   bool pitchEditorApply();
   // ---- Interchange: OpenTimelineIO (all tracks, sample accurate) and CMX3600 EDL (one track, frame accurate). Imports add new tracks; media is found

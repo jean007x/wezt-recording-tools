@@ -798,6 +798,8 @@ int main() {
       CHECK(g2.laneH > 1.99f * g1.laneH && g2.laneH < 2.01f * g1.laneH);
       CHECK(g2.x0 > g1.x0 + 100.f);
     }
+    for (auto v : {MainView::Edit, MainView::Mix}) { app.setView(v); frames(app, 3); }     // the other main views draw at 2x without trouble
+    app.setView(MainView::Edit);
     App::rescaleUi(2.f);                                    // the same density again does not compound
     frames(app, 2);
     CHECK(std::fabs(ImGui::GetStyle().FramePadding.x - 2.f * pad1) < 0.01f);
@@ -833,6 +835,8 @@ int main() {
     app.selectTrack(t);
     app.selectClip(t, id);
     CHECK(app.pitchEditorAnalyze() == 3);
+    app.pitchNotes().clear();
+    CHECK(app.editPitchOfSelection() && app.pitchNotes().size() == 3 && app.extensionOpen("pitch"));   // what the clip menu does
     CHECK(!app.pitchEditorApply());                                   // nothing changed yet
     app.pitchEditorSnap(0, false, false, 1.0);                        // C major: the sharp C4 goes to C
     CHECK(std::fabs(app.pitchNotes()[1].targetMidi() - 60.0) < 1e-9);

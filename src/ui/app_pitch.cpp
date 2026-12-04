@@ -68,6 +68,12 @@ bool App::pitchEditorMerge(std::size_t i) {
 
 void App::pitchEditorReset() { for (auto& n : pitchNotes_) { n.shift = 0; n.straighten = 0; n.gainDb = 0; n.moveFrames = 0; n.lengthRatio = 1.0; } }
 
+bool App::editPitchOfSelection() {
+  if (selClip_ < 0) { setStatus("Select an audio clip first"); return false; }
+  openExtension("pitch");
+  return pitchEditorAnalyze() > 0;
+}
+
 bool App::previewPitchEdit(bool on) {
   stemStopPreview();
   if (!on) return true;
