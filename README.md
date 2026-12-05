@@ -11,7 +11,7 @@ names, icons or UI text and is not affiliated with either company. See
 ## Status (v0.7)
 
 Developed on Linux; GitHub Actions now builds and tests it on real Windows (MSVC) and macOS (Apple clang) runners too.
-Verified there: the whole library and every test (27) on Linux, Windows and macOS; the full app with Dear ImGui and GLFW
+Verified there: the whole library and every test (33) on Linux, Windows and macOS; the full app with Dear ImGui and GLFW
 compiles and its UI test passes on all three; real VST3 (the Steinberg SDK's sample plug-ins) and CLAP plug-ins are hosted
 on all three; Linux also passes clang, AddressSanitizer + UBSan and ThreadSanitizer builds. Not verified: the window on a real
 display, sound on real audio hardware (WASAPI/CoreAudio against a real device; the runners have none), a real MIDI keyboard,
@@ -34,7 +34,9 @@ not built, is `docs/FEATURE_COVERAGE.md`.
 | Singing from lyrics, voice model, voice bank from your own recordings (`wezt_voice_takes`) | works, tested; judged by measurement, and by the person it was built for |
 | Immersive audio: layouts, VBAP, binaural, loudness, ADM BWF | works, tested; not routed into live audio |
 | User interface (Dear ImGui, C++) | logic and layout tested headless (CPU snapshots); the whole UI library compiles against Dear ImGui 1.91.9; the GLFW window has never been run here |
-| AAF/OMF, Extensions API, Speech-to-Text, Video, installers | not built |
+| Timeline interchange: OpenTimelineIO and CMX3600 EDL import/export (Extensions > Interchange) | works, tested by round trips and foreign-style files; never opened in another editor |
+| Pitch Editor: note-level pitch, level, timing and length editing of a monophonic clip, with selection, undo and preview | works, tested on synthetic tones; never tried on a real voice (walkthrough: `docs/PITCH_EDITOR.md`) |
+| Native AAF/OMF, a public Extensions API for third parties, Speech-to-Text, Video, installers | not built |
 
 ### Exclusive mode
 

@@ -1,7 +1,7 @@
 # Coverage of the reference feature document
 
 "Done" means implemented and covered by an automated test. "Engine only" means the logic exists
-and is tested but no window or shortcut uses it yet. CI (GitHub Actions) builds and tests it on real Windows and macOS runners: all 27 tests pass on Linux, Windows and macOS, the
+and is tested but no window or shortcut uses it yet. CI (GitHub Actions) builds and tests it on real Windows and macOS runners: all 33 tests pass on Linux, Windows and macOS, the
 full app compiles and its UI test passes on all three, and real VST3/CLAP plug-ins are hosted on all three. Still never run:
 the window on a real display, real audio hardware, a real MIDI keyboard, commercial plug-ins, a real Claude Desktop session.
 
@@ -123,6 +123,5 @@ the window on a real display, real audio hardware, a real MIDI keyboard, commerc
 - **Display density:** fonts and spacing are sized for the monitor the window opens on and re-scaled when the window moves to a monitor of another density (`App::rescaleUi`, driven by GLFW's content-scale callback; unit-tested for repeated and absurd values). The GLFW callback and the font-texture rebuild on a real two-monitor setup have not been seen. The main hand-drawn sizes follow the density too (`style::px`): timeline header width and ruler, lane heights, track-header and mixer meters, mixer strip and fader width, the Pitch Editor note view (tested: lane height doubles at density 2 and returns). The widget widths, button sizes and spacing inside track headers and mixer strips follow too. The piano roll (key rows, key column, velocity lane) and the sampler's main layout and widths scale too. The extension windows, settings, assistant, plug-in and voice panels and the clip tools had their literal widths, sizes and spacings scaled in bulk. Not scaled: offsets computed from other values, and anything drawn with a literal inside a larger expression, so a few spots may still look tight at high density. Roll and sampler were only compiled and run at density 1 in tests; the 2x layout was exercised only for the edit and mixer views. All of this was checked only through the headless layout test, never on a real high-density screen.
 - **Real-world checks still missing:** the window on a real display, real audio hardware, a real MIDI keyboard, commercial (third-party) plug-ins, a real Claude Desktop session, and a real 32-bit helper.
 - **Packaging:** unsigned archives are built by `release.yml`; there are no installers, and no code signing or macOS notarization (those need certificates).
-- **From the reference document:** Routing Folders,
-  Speech-to-Text, Video, native AAF/OMF,
+- **From the reference document:** Speech-to-Text, Video, native AAF/OMF,
   AU and VST2 loading, AAX/RTAS/TDM (not hostable).
