@@ -70,6 +70,6 @@ current guidance before delivery.
   modulating music; the assistant reports a confidence.
 - Mastering is deliberately conservative (EQ moves are clamped, limiter ceiling honoured). It is a
   fast, repeatable starting point, not a replacement for ears and monitoring.
-- Stem separation (the document's "Stem Separator") is **not built**: it needs a trained model
-  that we cannot ship or train here. The assistant interface is the place a local separator
-  would plug in.
+- Stem separation is built as a rough local splitter with no trained model: 4 stems (vocals, drums, bass, other) or 6 (adding guitar and
+  keys) from spectral and rhythmic cues, with a high-quality option. It leaves audible bleed and is nowhere near a trained model. An
+  optional hook runs a Demucs install you provide yourself (`separateExternal`); that path has never been run here.

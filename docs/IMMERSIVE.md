@@ -20,7 +20,7 @@ Dolby code, assets or names in its software, and does not claim to be a Dolby pr
   format. The XML is well formed and parses; it has **not** been validated against the EBU schema or
   imported into any Dolby or other tool, so do that before relying on it.
 
-**Not done yet:** routing the renderer and binaural monitor into the live audio path (the Immersive window
+**Not done yet:** routing the multichannel renderer into the live audio path (only the stereo headphone monitor of Wezt HeadFit runs live, as an engine monitor stage; the Immersive window
 edits object metadata and shows levels estimated from the track meters), and the per-object position
 automation lanes in the UI.
 

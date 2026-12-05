@@ -20,13 +20,14 @@ table, but the layout, drawing, colours and names are our own (see `CLEAN_ROOM_P
 | Edit | track list and timeline with waveforms, selection, playhead, fades, grid; tools: Zoom, Trim, Select, Grab, Smart |
 | Mix | one strip per track: inserts, sends, pan, fader, meter, output; aux buses and the master |
 | Sampler | CLASSIC / ONE SHOT / SLICE tabs, stereo waveform with draggable flags, key tags, slice strip, LFO 1/2 + mod matrix, Pitch, Filter and Amp panels, keyboard (see below) |
+| Extensions menu | Stem Separator, Pitch Editor, Interchange (OTIO/EDL), Workspace, HeadFit, Routing Folders, partner sound libraries and more: each opens its own window (see FEATURE_COVERAGE.md) |
 | Immersive panner | speaker layout, objects in top and side view, estimated speaker levels, ADM BWF export, loudness measurement |
 
 ## Keyboard
 
 Everything in `src/ui/commands.cpp`. Open View > Keyboard shortcuts for the live table. Commands that are
-not implemented yet appear dimmed and say so in the status bar instead of doing nothing. Not
-implemented (status at the last update): Built in this round: online playback (the transport follows MIDI Machine Control play/stop/record/locate and the realtime start/stop bytes from the connected MIDI keyboard or controller port while Online is on; MMC sysex is read on macOS and Linux raw MIDI only, because the Windows backend ignores sysex, where only the realtime start/stop bytes work), consolidate (the selected range or clip, rendered to one new WAV with gain, fades and gain line; no inserts), bounce track and commit track (the track alone with inserts, fader and master processing, rendered to a new track; commit also mutes the original), loop record (loops the selection and records every pass as its own take; the newest plays and earlier ones stay muted; a take now also ends whenever the playhead jumps), play at half speed (Shift+Space; audio and MIDI at half speed with blended in-between samples; automation timing is approximate; not while recording), close
+not implemented yet appear dimmed and say so in the status bar instead of doing nothing. Commands
+built so far include: online playback (the transport follows MIDI Machine Control play/stop/record/locate and the realtime start/stop bytes from the connected MIDI keyboard or controller port while Online is on; MMC sysex is read on macOS and Linux raw MIDI only, because the Windows backend ignores sysex, where only the realtime start/stop bytes work), consolidate (the selected range or clip, rendered to one new WAV with gain, fades and gain line; no inserts), bounce track and commit track (the track alone with inserts, fader and master processing, rendered to a new track; commit also mutes the original), loop record (loops the selection and records every pass as its own take; the newest plays and earlier ones stay muted; a take now also ends whenever the playhead jumps), play at half speed (Shift+Space; audio and MIDI at half speed with blended in-between samples; automation timing is approximate; not while recording), close
 session (= new session), open recent (last 8 saved or opened sessions, also listed in the Open dialog), big counter
 window, scroll to track, snap-to-grid toggle (snaps in any edit mode), restore selection (the one before the latest
 change), group tracks (the armed tracks, or the selected track with its neighbour), Scrubber tool (drag to hear the
@@ -93,14 +94,12 @@ Filter and Amp, with knobs and AHDSR envelope graphs; and an on-screen keyboard.
 Top to bottom: title strip ("Edit: <session>"); toolbar; overview strip; the work area; a bottom tab bar.
 
 - **Toolbar, row 1:** edit modes in a dark green box (Shuffle, Spot, Slip, Grid; the active one is lit; in Spot mode a click on a clip opens the **Spot** dialog to set its exact start, also Shift+F3; **Extensions** menu (Stem Separator with six, four or high-quality four stems; Sound Library; Partner Libraries; Wezt HeadFit headphone monitor; session-wide windows not tied to a track); **Batch Rename**, Shift+F2, renames clips and optionally their files in the project's audio folder; **MPE** switch next to the MIDI chooser; **Project Browser** (Ctrl+Alt+Shift+O) lists the sessions in a folder; **Freeze / Unfreeze** (Ctrl+Alt+Shift+F) renders the selected track to a new "(frozen)" track and mutes the original, and brings it back; **Clip colours** (swatches in the Clip FX window, Ctrl+Alt+K); **Time Operations**, Ctrl+Shift+T, inserts or cuts time across every track, its automation and the markers; **Capture Clip**, Ctrl+R, makes the selected range its own clip; a track's **P** button (Ctrl+Shift+P) pins it at the top while the rest scroll; **Special Paste**, Ctrl+Shift+V, pastes several copies with a gap, optionally merging with what is underneath), five zoom presets
-  (click recalls, Shift+click stores), zoom out/in, waveform height, track height, tools (smart, zoom, trim, selector, grabber;
-  scrub and pencil are shown dimmed). **Row 2:** transport, scroll-with-playhead, **+ / - / Dup track buttons**, add marker,
+  (click recalls, Shift+click stores), zoom out/in, waveform height, track height, tools (smart, zoom, trim, selector, grabber, scrub and pencil). **Row 2:** transport, scroll-with-playhead, **+ / - / Dup track buttons**, add marker,
   Edit / Mix / Float mix, tempo. **Right:** main counter in green, sub counter, start / end / length, MIDI In light (flashes on keyboard
   messages) and MIDI Out light, grid value and nudge value with nudge buttons.
 - **Overview strip:** the whole session as coloured lines per track; the lighter box is what the Edit window shows; drag in it to scroll.
 - **Left list:** TRACKS (click to select, dot to hide or show) and GROUPS. A group links mute, solo, record-arm and fader moves
-  across its members; `<ALL>` is a switch for all tracks. Groups, markers and hidden tracks are kept while the app runs; they are not
-  in the session file yet.
+  across its members; `<ALL>` is a switch for all tracks. Markers are saved with the session; groups and hidden tracks are kept only while the app runs (not in the session file yet).
 - **Rulers:** minutes:seconds, bars|beats, and markers (double-click the marker ruler or use the flag button to add one).
 - **Track headers:** colour bar, name, record-arm, input monitor (I: click cycles Auto, Input, Off), solo, mute, waveform toggle, automation
   read/off, input and output boxes, vol and pan fields. Clips show a name bar, a clip-gain tag and fades.
