@@ -1034,7 +1034,13 @@ int main() {
       app.pitchEditorReset();
       CHECK(app.pitchNotes()[1].shift == 0);
       CHECK(app.pitchEditorImportCsv(csv) && std::fabs(app.pitchNotes()[1].shift - 2) < 0.01);   // the saved edit comes back
+      CHECK(app.pitchCsvWarnings().empty());
       CHECK(app.pitchEditorUndo() && app.pitchNotes()[1].shift == 0);
+      {  // a list that does not belong to this clip warns but still loads
+        std::ofstream o(csv); o << "note,start_s,end_s,detected_note,detected_hz,shift_semitones,target_note,straighten,gain_db,move_ms,length_ratio,edited\n1,9.0,9.5,C4,100.00,1.00,C#4,0,0,0,1,yes\n";
+      }
+      CHECK(app.pitchEditorImportCsv(csv) && !app.pitchCsvWarnings().empty() && std::fabs(app.pitchNotes()[0].shift - 1) < 0.01);
+      app.pitchEditorReset();
       CHECK(!app.pitchEditorImportCsv("/nonexistent_dir_x/none.csv"));
       CHECK(!app.pitchEditorExportCsv("/nonexistent_dir_x/e.csv"));
       std::remove(csv.c_str());

@@ -187,6 +187,15 @@ int main() {
     CHECK(!pitchEditsFromCsv(csv + "1,0,0,C4,1,abc,C4,0,0,0,1,yes\n", SR, m, &e));    // not a number
     CHECK(m[1].shift == keep[1].shift && m[0].shift == keep[0].shift);                  // unchanged on failure
     CHECK(pitchEditsFromCsv("note,start_s,end_s,a,b,c,d,e,f,g,h,i\n2,0,0,D4,1,99,E4,5,50,0,9,yes\r\n", SR, m, &e));
+    {  // mismatch warnings
+      std::vector<PitchNote> same(2); same[0].start = 0; same[0].end = 24000; same[0].hz = 261.63; same[1].start = 24000; same[1].end = 48000; same[1].hz = 293.66;
+      std::vector<std::string> w;
+      CHECK(pitchEditsFromCsv(csv, SR, same, &e, &w) && w.empty());                       // the file's own clip: no warning
+      auto other = same; other[1].hz = 350; other[0].start = 5000;                        // another clip: pitch and time differ
+      w.clear(); CHECK(pitchEditsFromCsv(csv, SR, other, &e, &w) && w.size() == 2 && w[0].find("Note 1") == 0);
+      std::vector<PitchNote> three(3); three[0] = same[0]; three[1] = same[1]; three[2].start = 48000; three[2].end = 60000; w.clear();
+      CHECK(pitchEditsFromCsv(csv, SR, three, &e, &w) && w.empty());   // a shorter list is not a mismatch
+    }
     CHECK(m[1].shift == 24 && m[1].straighten == 1 && m[1].gainDb == 12 && m[1].lengthRatio == 4);   // clamped
   }
   if (g_fail == 0) std::puts("note edit tests passed");

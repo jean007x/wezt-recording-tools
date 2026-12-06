@@ -308,29 +308,45 @@ Outcome Producer::editPitchNotes(const std::string& trackName, const std::vector
     }
   }
   const double rate = s_.sampleRate();
-  if (!editsCsv.empty()) { std::string ce; if (!music::pitchEditsFromCsv(editsCsv, rate, notes, &ce)) return {false, ce}; }
+  std::vector<std::string> csvWarn;
+  if (!editsCsv.empty()) { std::string ce; if (!music::pitchEditsFromCsv(editsCsv, rate, notes, &ce, &csvWarn)) return {false, ce}; }
+  std::string warnText;
+  for (const auto& w : csvWarn) warnText += "\nWarning: " + w;
   auto finite = [](const std::optional<double>& v) { return !v || std::isfinite(*v); };
   for (const auto& e : edits) {
-    if (e.note < 1 || e.note > static_cast<int>(notes.size())) return {false, "Note " + std::to_string(e.note) + " does not exist; notes are numbered 1 to " + std::to_string(notes.size()) + "."};
-    if (!finite(e.semitones) || !finite(e.straighten) || !finite(e.gainDb) || !finite(e.moveMs) || !finite(e.lengthRatio)) return {false, "Edit values must be numbers."};
-    auto& n = notes[static_cast<std::size_t>(e.note - 1)];
-    if (e.semitones) n.shift = std::clamp(*e.semitones, -24.0, 24.0);
-    if (e.straighten) n.straighten = std::clamp(*e.straighten, 0.0, 1.0);
-    if (e.gainDb) n.gainDb = std::clamp(*e.gainDb, -24.0, 12.0);
-    if (e.moveMs) {
-      const long long lo = -static_cast<long long>(n.start), hi = static_cast<long long>(pitchFrames_) - static_cast<long long>(n.end);
-      n.moveFrames = std::clamp(static_cast<long long>(std::llround(*e.moveMs * 0.001 * rate)), lo, std::max(lo, hi));
+    std::vector<std::size_t> targets;
+    if (e.note != 0) {
+      if (e.note < 1 || e.note > static_cast<int>(notes.size())) return {false, "Note " + std::to_string(e.note) + " does not exist; notes are numbered 1 to " + std::to_string(notes.size()) + "."};
+      targets.push_back(static_cast<std::size_t>(e.note - 1));
+    } else {
+      if (!e.fromS && !e.toS) return {false, "Each edit needs a note number, or from_s and/or to_s to pick the notes by time."};
+      if ((e.fromS && !std::isfinite(*e.fromS)) || (e.toS && !std::isfinite(*e.toS))) return {false, "from_s and to_s must be numbers."};
+      const double lo = e.fromS ? *e.fromS : -1e18, hi = e.toS ? *e.toS : 1e18;
+      if (hi < lo) return {false, "to_s is before from_s."};
+      for (std::size_t i = 0; i < notes.size(); ++i) if (notes[i].end / rate > lo && notes[i].start / rate < hi) targets.push_back(i);   // every note the range touches
+      if (targets.empty()) return {false, "No note lies between those times; use analyze_pitch_notes to see where the notes are."};
     }
-    if (e.lengthRatio) n.lengthRatio = std::clamp(*e.lengthRatio, 0.25, 4.0);
+    if (!finite(e.semitones) || !finite(e.straighten) || !finite(e.gainDb) || !finite(e.moveMs) || !finite(e.lengthRatio)) return {false, "Edit values must be numbers."};
+    for (std::size_t ti : targets) {
+      auto& n = notes[ti];
+      if (e.semitones) n.shift = std::clamp(*e.semitones, -24.0, 24.0);
+      if (e.straighten) n.straighten = std::clamp(*e.straighten, 0.0, 1.0);
+      if (e.gainDb) n.gainDb = std::clamp(*e.gainDb, -24.0, 12.0);
+      if (e.moveMs) {
+        const long long lo = -static_cast<long long>(n.start), hi = static_cast<long long>(pitchFrames_) - static_cast<long long>(n.end);
+        n.moveFrames = std::clamp(static_cast<long long>(std::llround(*e.moveMs * 0.001 * rate)), lo, std::max(lo, hi));
+      }
+      if (e.lengthRatio) n.lengthRatio = std::clamp(*e.lengthRatio, 0.25, 4.0);
+    }
   }
   int changed = 0;
   for (const auto& n : notes) if (std::fabs(n.shift) >= 0.005 || n.straighten > 0 || std::fabs(n.gainDb) >= 0.005 || n.moveFrames != 0 || std::fabs(n.lengthRatio - 1.0) > 1e-3) ++changed;
   if (changed == 0) return {false, "Nothing to change: give at least one edit or a snap."};
-  if (preview) return {true, "Preview only; nothing was changed. This is the edit list that would be applied (" + std::to_string(changed) + " edited note(s)):\n" + music::pitchEditsToCsv(notes, rate)};
+  if (preview) return {true, "Preview only; nothing was changed. This is the edit list that would be applied (" + std::to_string(changed) + " edited note(s))." + warnText + "\n" + music::pitchEditsToCsv(notes, rate)};
   std::string err;
   if (!s_.processClip(t, pitchClip_, "pitch", [&](AudioBuffer& b, double sr, std::string*) { b = music::applyPitchNotes(b, sr, notes); return true; }, &err)) return {false, "Could not edit: " + err};
   pitchNotes_.clear();                                            // the clip is new audio now: analyze again for further edits
-  return {true, "Edited " + std::to_string(changed) + " note(s) of \"" + tr->name + "\". The original file is kept; analyze again for more edits."};
+  return {true, "Edited " + std::to_string(changed) + " note(s) of \"" + tr->name + "\". The original file is kept; analyze again for more edits." + warnText};
 }
 
 Outcome Producer::exportTimeline(const std::string& format, const std::string& outFile, const std::string& track, int fps) {

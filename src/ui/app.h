@@ -235,6 +235,7 @@ class App {
   bool editPitchOfSelection();      // the clip menu's "Edit pitch of notes...": opens the Pitch Editor and analyzes the selected clip
   bool previewPitchEdit(bool on);   // plays the edited clip on a throwaway track (sentinel 96) until stopped
   bool pitchEditorApply();
+  const std::vector<std::string>& pitchCsvWarnings() const { return pitchCsvWarnings_; }   // mismatches found by the last import
   bool pitchEditorImportCsv(const std::string& path);   // loads an exported edit list onto the analyzed notes (one undo step in the editor)
   bool pitchEditorExportCsv(const std::string& path, bool onlyEdited = false);   // the edit list, one row per note (see music::pitchEditsToCsv)
   // ---- Interchange: OpenTimelineIO (all tracks, sample accurate) and CMX3600 EDL (one track, frame accurate). Imports add new tracks; media is found
@@ -489,7 +490,7 @@ class App {
   StemState stemState_ = StemState::Idle; std::string stemMessage_; music::StemSet stemSet_; std::int64_t stemStart_ = 0; std::string stemName_;
   struct StemResult { bool ok = false; std::string message; music::StemSet set; };
   std::future<StemResult> stemFuture_; int stemPreviewIdx_ = -1; session::TrackId stemPreviewTrack_ = -1; std::vector<session::TrackId> stemSoloAside_;
-  std::string pitchCsvPath_; std::vector<music::PitchNote> pitchNotes_; std::vector<float> pitchWave_; AudioBuffer pitchAudio_; std::size_t pitchLen_ = 0; std::set<int> pitchMulti_; std::array<double, 4> pitchClip_{}; double pitchBand_[2] = {0, 0}; bool pitchClipValid_ = false, pitchBandOn_ = false, pitchBandAdd_ = false; int pitchScrollTo_ = -1, pitchFocusFrame_ = -100, pitchSel_ = -1, pitchLevelSel_ = -1, pitchKeyRoot_ = 0, pitchHistPos_ = -1; bool pitchKeyMinor_ = false; std::vector<std::vector<music::PitchNote>> pitchHist_; double pitchDragSemis_ = 0; session::TrackId pitchClipTrack_ = -1; int pitchClipId_ = -1;
+  std::string pitchCsvPath_; std::vector<std::string> pitchCsvWarnings_; std::vector<music::PitchNote> pitchNotes_; std::vector<float> pitchWave_; AudioBuffer pitchAudio_; std::size_t pitchLen_ = 0; std::set<int> pitchMulti_; std::array<double, 4> pitchClip_{}; double pitchBand_[2] = {0, 0}; bool pitchClipValid_ = false, pitchBandOn_ = false, pitchBandAdd_ = false; int pitchScrollTo_ = -1, pitchFocusFrame_ = -100, pitchSel_ = -1, pitchLevelSel_ = -1, pitchKeyRoot_ = 0, pitchHistPos_ = -1; bool pitchKeyMinor_ = false; std::vector<std::vector<music::PitchNote>> pitchHist_; double pitchDragSemis_ = 0; session::TrackId pitchClipTrack_ = -1; int pitchClipId_ = -1;
   std::vector<std::string> interchangeWarnings_; std::string interchangeReport_, interchangePath_; int interchangeFps_ = 25;
   std::vector<library::WsEntry> workspace_; std::string wsQuery_; int wsSort_ = 0; bool wsAsc_ = true; std::string wsSelected_;
   std::vector<std::string> libraryDirs_, libraryFiles_; std::string libraryFilter_; std::string libraryPreviewTrackName_;

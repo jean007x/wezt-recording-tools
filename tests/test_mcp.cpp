@@ -80,6 +80,11 @@ int main() {
       { std::ofstream c(fs::path(dir) / "out" / "e.csv"); c << t.substr(t.find("note,start_s")); }
       t = call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits_csv\":\"out/e.csv\",\"preview\":true}", &err);
       CHECK(!err && t.find("1 edited") != std::string::npos);                       // the saved list reads back
+      t = call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"from_s\":0,\"semitones\":1}],\"preview\":true}", &err);
+      CHECK(!err && t.find("yes") != std::string::npos);                              // every note from 0 s on
+      call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"from_s\":900,\"semitones\":1}],\"preview\":true}", &err); CHECK(err);   // no note there
+      call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"from_s\":2,\"to_s\":1,\"semitones\":1}],\"preview\":true}", &err); CHECK(err);
+      call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"semitones\":1}],\"preview\":true}", &err); CHECK(err);                  // neither note nor range
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits_csv\":\"out/nope.csv\"}", &err); CHECK(err);
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits_csv\":\"out/s.otio\"}", &err); CHECK(err);   // wrong kind of file
       t = call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"note\":1,\"semitones\":2,\"gain_db\":-3}],\"snap_key\":\"A minor\",\"snap_strength\":0.5}", &err);

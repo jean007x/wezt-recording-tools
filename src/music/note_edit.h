@@ -54,6 +54,8 @@ std::string pitchEditsToCsv(const std::vector<PitchNote>& notes, double sampleRa
 // Reads an edit list written by pitchEditsToCsv back onto already analyzed notes (matched by the note number in the first column). Takes shift,
 // straighten, level, move and length; rows missing from the file leave their note alone. Returns false with a message when the text is not an
 // edit list, a number is bad, or a note number does not exist; the notes are then unchanged. Values are limited like the editor limits them.
-bool pitchEditsFromCsv(const std::string& csv, double sampleRate, std::vector<PitchNote>& notes, std::string* err = nullptr);
+// warnings (optional) gets one line per mismatch between the file's detected Hz / times and the analyzed notes (more than 2% in Hz, or 50 ms in
+// start or end); a shorter list is fine (edited-only exports): the edits are still applied, but the file probably belongs to another clip.
+bool pitchEditsFromCsv(const std::string& csv, double sampleRate, std::vector<PitchNote>& notes, std::string* err = nullptr, std::vector<std::string>* warnings = nullptr);
 
 }  // namespace wezt::music

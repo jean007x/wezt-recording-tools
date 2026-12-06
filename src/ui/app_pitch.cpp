@@ -15,7 +15,7 @@
 namespace wezt::ui {
 
 int App::pitchEditorAnalyze() {
-  pitchNotes_.clear();
+  pitchNotes_.clear(); pitchCsvWarnings_.clear();
   pitchClipTrack_ = selTrack_; pitchClipId_ = selClip_;
   session::Track* t = session_->track(selTrack_);
   if (!t || selClip_ < 0) { setStatus("Select an audio clip first"); return 0; }
@@ -273,10 +273,12 @@ bool App::pitchEditorImportCsv(const std::string& path) {
   std::ostringstream ss; ss << f.rdbuf();
   std::string e;
   auto notes = pitchNotes_;
-  if (!music::pitchEditsFromCsv(ss.str(), session_->sampleRate(), notes, &e)) { setStatus(e); return false; }
+  std::vector<std::string> warn;
+  if (!music::pitchEditsFromCsv(ss.str(), session_->sampleRate(), notes, &e, &warn)) { setStatus(e); return false; }
   pitchNotes_ = std::move(notes);
   pitchEditorCommit();
-  setStatus("Loaded the edit list from " + path);
+  pitchCsvWarnings_ = warn;
+  setStatus(warn.empty() ? "Loaded the edit list from " + path : "Loaded the edit list, but it may belong to another clip: " + warn[0]);
   return true;
 }
 
@@ -318,6 +320,9 @@ void App::drawPitchEditor() {
   if (ImGui::Button("Export edit list")) pitchEditorExportCsv(pitchCsvPath_);
   ImGui::SameLine(); if (ImGui::Button("Export edited notes only")) pitchEditorExportCsv(pitchCsvPath_, true);
   ImGui::SameLine(); if (ImGui::Button("Import edit list")) pitchEditorImportCsv(pitchCsvPath_);
+  ImGui::EndDisabled();
+  for (const auto& w : pitchCsvWarnings_) ImGui::TextWrapped("Warning: %s", w.c_str());
+  ImGui::BeginDisabled(false);
   ImGui::EndDisabled();
   ImGui::EndDisabled();
   if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) pitchFocusFrame_ = ImGui::GetFrameCount();   // Ctrl+Z, Ctrl+Shift+Z and Delete act here while this window has focus

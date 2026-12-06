@@ -267,14 +267,15 @@ std::string pitchEditsToCsv(const std::vector<PitchNote>& notes, double sampleRa
   return out;
 }
 
-bool pitchEditsFromCsv(const std::string& csv, double sampleRate, std::vector<PitchNote>& notes, std::string* err) {
+bool pitchEditsFromCsv(const std::string& csv, double sampleRate, std::vector<PitchNote>& notes, std::string* err, std::vector<std::string>* warnings) {
   auto fail = [&](const std::string& m) { if (err) *err = m; return false; };
   std::istringstream in(csv);
   std::string line;
   if (!std::getline(in, line) || line.rfind("note,start_s,end_s,", 0) != 0) return fail("This is not a Pitch Editor edit list (the first line should start with note,start_s,end_s).");
   const double sr = sampleRate > 0 ? sampleRate : 1.0;
   auto out = notes;
-  int lineNo = 1;
+  int lineNo = 1, rows = 0;
+  auto warn = [&](const std::string& m) { if (warnings) warnings->push_back(m); };
   while (std::getline(in, line)) {
     ++lineNo;
     if (!line.empty() && line.back() == '\r') line.pop_back();
@@ -293,6 +294,13 @@ bool pitchEditsFromCsv(const std::string& csv, double sampleRate, std::vector<Pi
       if (t.empty() || *e || !std::isfinite(v[k])) return fail("Line " + std::to_string(lineNo) + ": \"" + t + "\" is not a number.");
     }
     PitchNote& n = out[static_cast<std::size_t>(idx - 1)];
+    ++rows;
+    {
+      const double fs = std::strtod(f[1].c_str(), nullptr), fe = std::strtod(f[2].c_str(), nullptr), fh = std::strtod(f[4].c_str(), nullptr);
+      const bool hzBad = n.hz > 0 && fh > 0 && std::fabs(fh / n.hz - 1.0) > 0.02;
+      const bool timeBad = std::fabs(fs - n.start / sr) > 0.05 || std::fabs(fe - n.end / sr) > 0.05;
+      if (hzBad || timeBad) warn("Note " + std::to_string(idx) + ": the file says " + f[4] + " Hz at " + f[1] + "-" + f[2] + " s, but this clip's note is " + std::to_string(static_cast<int>(std::lround(n.hz))) + " Hz at " + std::to_string(n.start / sr).substr(0, 6) + "-" + std::to_string(n.end / sr).substr(0, 6) + " s.");
+    }
     n.shift = std::clamp(v[0], -24.0, 24.0);
     n.straighten = std::clamp(v[1], 0.0, 1.0);
     n.gainDb = std::clamp(v[2], -24.0, 12.0);
@@ -300,6 +308,7 @@ bool pitchEditsFromCsv(const std::string& csv, double sampleRate, std::vector<Pi
     n.moveFrames = std::max(lo, static_cast<long long>(std::llround(v[3] * 0.001 * sr)));
     n.lengthRatio = std::clamp(v[4], 0.25, 4.0);
   }
+  (void)rows;   // a shorter list is normal ("edited notes only"), so the count is not checked
   notes = std::move(out);
   return true;
 }
