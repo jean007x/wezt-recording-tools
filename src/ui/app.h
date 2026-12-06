@@ -472,8 +472,6 @@ class App {
   void drawWorkspace();
   void drawInterchange();
   void drawPitchEditor();
-  io::EditTrack editTrackOf(session::TrackId id) const;
-  std::string interchangeResolve(const std::string& file, const std::string& name) const;
   bool interchangePlace(const io::EditTimeline& tl);
   void placeTimeline(const io::EditTimeline& tl, std::vector<session::TrackId>& made, int& clips, int& offline);
   void registerBuiltInExtensions();

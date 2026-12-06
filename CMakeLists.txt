@@ -47,6 +47,7 @@ add_library(wezt_core
   src/session/track_source.cpp
   src/session/automated_effect.cpp
   src/session/session.cpp
+  src/session/timeline_io.cpp
   src/edit/memory_locations.cpp
   src/music/midi.cpp
   src/music/notation.cpp

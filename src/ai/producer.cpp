@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <sstream>
 
 #include "ai/audio_file.h"
@@ -17,6 +18,9 @@
 #include "music/audio_to_midi.h"
 #include "music/separation.h"
 #include "music/vocal_fit.h"
+#include "io/interchange.h"
+#include "music/note_edit.h"
+#include "session/timeline_io.h"
 #include "voice/voice_model.h"
 #include "voice/voice_takes.h"
 
@@ -240,6 +244,137 @@ Outcome Producer::stretchTrack(const std::string& trackName, double ratio, doubl
   }
   tr->source->setPlaylist(std::move(pl));
   return {true, "Stretched \"" + tr->name + "\" to " + std::to_string(ratio) + "x its length (" + dsp::elasticModeName(mode) + ")" + how + ". Clip positions scaled with it. The edited audio is held in memory; save the session to keep the result."};
+}
+
+namespace {
+std::string noteLabel(double midi) {
+  static const char* names[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+  const int m = static_cast<int>(std::lround(midi));
+  char b[40];
+  std::snprintf(b, sizeof b, "%s%d %+dc", names[((m % 12) + 12) % 12], m / 12 - 1, static_cast<int>(std::lround((midi - m) * 100)));
+  return b;
+}
+}  // namespace
+
+Outcome Producer::analyzePitchNotes(const std::string& trackName, int clipNumber) {
+  const TrackId t = trackByName(trackName);
+  if (t < 0) return {false, "I could not find a track called \"" + trackName + "\"."};
+  session::Track* tr = s_.track(t);
+  auto pl = tr->source->playlist();
+  std::stable_sort(pl.begin(), pl.end(), [](const session::Clip& a, const session::Clip& b) { return a.start < b.start; });
+  if (clipNumber < 1 || clipNumber > static_cast<int>(pl.size())) return {false, "That track has " + std::to_string(pl.size()) + " clip(s); clip must be 1 to " + std::to_string(pl.size()) + "."};
+  const session::Clip& c = pl[static_cast<std::size_t>(clipNumber - 1)];
+  if (!c.audio) return {false, "That clip has no audio loaded."};
+  const std::int64_t avail = static_cast<std::int64_t>(c.audio->frames);
+  const std::int64_t from = std::clamp<std::int64_t>(c.offset, 0, avail), to = std::clamp<std::int64_t>(c.offset + c.length, from, avail);
+  if (to - from < 512) return {false, "The clip is too short."};
+  AudioBuffer mono(1, static_cast<std::size_t>(to - from));
+  for (std::size_t i = 0; i < mono.frames; ++i) {
+    float v = 0.f;
+    for (std::size_t ch = 0; ch < c.audio->channels; ++ch) v += c.audio->channel(ch)[from + static_cast<std::int64_t>(i)];
+    mono.channel(0)[i] = v / static_cast<float>(c.audio->channels);
+  }
+  const double rate = s_.sampleRate();
+  pitchNotes_ = music::detectPitchNotes(mono, rate);
+  pitchTrack_ = t; pitchClip_ = c.id; pitchFrames_ = mono.frames; pitchOffset_ = static_cast<std::size_t>(from);
+  if (pitchNotes_.empty()) return {false, "No notes found. This works on one clear voice or instrument at a time (no chords, no full mixes)."};
+  std::ostringstream o;
+  o << "Found " << pitchNotes_.size() << " notes in clip " << clipNumber << " of \"" << tr->name << "\" (pitch is measured; times are from the clip start):\n";
+  for (std::size_t i = 0; i < pitchNotes_.size(); ++i) {
+    char line[160];
+    std::snprintf(line, sizeof line, "%zu: %s, %.2f s to %.2f s, %.1f Hz\n", i + 1, noteLabel(pitchNotes_[i].midi).c_str(), pitchNotes_[i].start / rate, pitchNotes_[i].end / rate, pitchNotes_[i].hz);
+    o << line;
+  }
+  return {true, o.str()};
+}
+
+Outcome Producer::editPitchNotes(const std::string& trackName, const std::vector<PitchEdit>& edits, const std::string& snapKey, double snapStrength, bool snapSemitones) {
+  const TrackId t = trackByName(trackName);
+  if (t < 0) return {false, "I could not find a track called \"" + trackName + "\"."};
+  if (pitchNotes_.empty() || pitchTrack_ != t) return {false, "Analyze this track's clip first (analyze_pitch_notes), then edit its notes."};
+  session::Track* tr = s_.track(t);
+  const session::Clip* clip = nullptr;
+  for (const auto& c : tr->source->playlist()) if (c.id == pitchClip_) clip = &c;
+  if (!clip || !clip->audio || static_cast<std::size_t>(clip->length) != pitchFrames_ || static_cast<std::size_t>(clip->offset) != pitchOffset_)
+    return {false, "The clip changed since it was analyzed. Analyze it again."};
+  auto notes = pitchNotes_;
+  if (!snapKey.empty() || snapSemitones) {
+    if (snapSemitones) music::snapPitchNotesChromatic(notes, std::clamp(snapStrength, 0.0, 1.0));
+    else {
+      music::Key k;
+      if (!music::parseKey(snapKey, k)) return {false, "I could not understand the key \"" + snapKey + "\". Try 'C', 'A minor' or 'F# dorian'."};
+      music::snapPitchNotes(notes, k, std::clamp(snapStrength, 0.0, 1.0));
+    }
+  }
+  const double rate = s_.sampleRate();
+  auto finite = [](const std::optional<double>& v) { return !v || std::isfinite(*v); };
+  for (const auto& e : edits) {
+    if (e.note < 1 || e.note > static_cast<int>(notes.size())) return {false, "Note " + std::to_string(e.note) + " does not exist; notes are numbered 1 to " + std::to_string(notes.size()) + "."};
+    if (!finite(e.semitones) || !finite(e.straighten) || !finite(e.gainDb) || !finite(e.moveMs) || !finite(e.lengthRatio)) return {false, "Edit values must be numbers."};
+    auto& n = notes[static_cast<std::size_t>(e.note - 1)];
+    if (e.semitones) n.shift = std::clamp(*e.semitones, -24.0, 24.0);
+    if (e.straighten) n.straighten = std::clamp(*e.straighten, 0.0, 1.0);
+    if (e.gainDb) n.gainDb = std::clamp(*e.gainDb, -24.0, 12.0);
+    if (e.moveMs) {
+      const long long lo = -static_cast<long long>(n.start), hi = static_cast<long long>(pitchFrames_) - static_cast<long long>(n.end);
+      n.moveFrames = std::clamp(static_cast<long long>(std::llround(*e.moveMs * 0.001 * rate)), lo, std::max(lo, hi));
+    }
+    if (e.lengthRatio) n.lengthRatio = std::clamp(*e.lengthRatio, 0.25, 4.0);
+  }
+  int changed = 0;
+  for (const auto& n : notes) if (std::fabs(n.shift) >= 0.005 || n.straighten > 0 || std::fabs(n.gainDb) >= 0.005 || n.moveFrames != 0 || std::fabs(n.lengthRatio - 1.0) > 1e-3) ++changed;
+  if (changed == 0) return {false, "Nothing to change: give at least one edit or a snap."};
+  std::string err;
+  if (!s_.processClip(t, pitchClip_, "pitch", [&](AudioBuffer& b, double sr, std::string*) { b = music::applyPitchNotes(b, sr, notes); return true; }, &err)) return {false, "Could not edit: " + err};
+  pitchNotes_.clear();                                            // the clip is new audio now: analyze again for further edits
+  return {true, "Edited " + std::to_string(changed) + " note(s) of \"" + tr->name + "\". The original file is kept; analyze again for more edits."};
+}
+
+Outcome Producer::exportTimeline(const std::string& format, const std::string& outFile, const std::string& track, int fps) {
+  const std::string f = lower(format);
+  if (f != "otio" && f != "edl") return {false, "Format must be otio or edl."};
+  io::EditTimeline tl;
+  tl.rate = s_.sampleRate();
+  tl.name = "Wezt session";
+  std::string text;
+  if (f == "otio") {
+    for (TrackId id : s_.trackIds()) tl.tracks.push_back(session::editTrackOf(s_, id));
+    text = io::toOtio(tl);
+  } else {
+    const TrackId t = track.empty() ? -1 : trackByName(track);
+    if (t < 0) return {false, "An EDL holds one track: give the track name."};
+    if (fps != 24 && fps != 25 && fps != 30) return {false, "EDL frame rate must be 24, 25 or 30."};
+    io::EdlOptions o; o.fps = fps;
+    text = io::toEdl(session::editTrackOf(s_, t), s_.sampleRate(), o);
+  }
+  std::ofstream out(outFile, std::ios::binary | std::ios::trunc);
+  if (!out || !(out << text)) return {false, "Could not write " + outFile};
+  return {true, "Wrote " + outFile + (f == "otio" ? " (" + std::to_string(tl.tracks.size()) + " tracks)" : "") + ". Clip positions, source ranges and names travel; OTIO also keeps gain and fades for this program only; effects do not travel."};
+}
+
+Outcome Producer::importTimeline(const std::string& format, const std::string& inFile, int fps) {
+  const std::string f = lower(format);
+  if (f != "otio" && f != "edl") return {false, "Format must be otio or edl."};
+  std::ifstream in(inFile, std::ios::binary);
+  if (!in) return {false, "Could not read " + inFile};
+  std::ostringstream ss; ss << in.rdbuf();
+  io::EditTimeline tl; tl.rate = s_.sampleRate();
+  std::vector<std::string> warn;
+  std::string err;
+  if (f == "otio") { if (!io::fromOtio(ss.str(), tl, &warn, &err)) return {false, err}; }
+  else {
+    if (fps != 24 && fps != 25 && fps != 30) return {false, "EDL frame rate must be 24, 25 or 30."};
+    io::EdlOptions o; o.fps = fps;
+    io::EditTrack et;
+    if (!io::fromEdl(ss.str(), s_.sampleRate(), o, et, &warn, &err)) return {false, err};
+    tl.tracks.push_back(std::move(et));
+  }
+  const auto r = session::placeTimeline(s_, tl, {dir_});
+  std::string msg = "Added " + std::to_string(r.made.size()) + " track(s) with " + std::to_string(r.clips) + " clip(s)";
+  if (r.offline) msg += "; " + std::to_string(r.offline) + " clip(s) are offline because their media was not found (they keep their name and place)";
+  msg += ".";
+  for (const auto& w : warn) msg += "\n- " + w;
+  return {true, msg};
 }
 
 Outcome Producer::pitchTrack(const std::string& trackName, double semitones, const std::string& modeText) {

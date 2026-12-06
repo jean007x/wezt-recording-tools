@@ -9,6 +9,7 @@
 #include <misc/cpp/imgui_stdlib.h>
 
 #include "io/interchange.h"
+#include "session/timeline_io.h"
 #include "ui/app.h"
 #include "ui/style.h"
 
@@ -32,27 +33,11 @@ bool writeText(const std::string& path, const std::string& text) {
 }
 }  // namespace
 
-io::EditTrack App::editTrackOf(TrackId id) const {
-  io::EditTrack et;
-  session::Track* t = session_->track(id);
-  if (!t) return et;
-  et.name = t->name;
-  for (const auto& c : t->source->playlist()) {
-    io::EditClip e;
-    e.name = c.name.empty() ? fs::path(c.file).stem().string() : c.name;
-    e.file = c.file; e.start = c.start; e.offset = c.offset; e.length = c.length;
-    e.gainDb = c.gainDb; e.fadeIn = c.fadeIn; e.fadeOut = c.fadeOut;
-    e.mediaLength = c.audio ? static_cast<std::int64_t>(c.audio->frames) : 0;
-    et.clips.push_back(std::move(e));
-  }
-  return et;
-}
-
 bool App::exportOtio(const std::string& path) {
   io::EditTimeline tl;
   tl.rate = session_->sampleRate();
   tl.name = sessionName_.empty() ? "Wezt session" : fs::path(sessionName_).stem().string();
-  for (TrackId id : session_->trackIds()) tl.tracks.push_back(editTrackOf(id));
+  for (TrackId id : session_->trackIds()) tl.tracks.push_back(session::editTrackOf(*session_, id));
   if (!writeText(path, io::toOtio(tl))) { setStatus("Could not write " + path); return false; }
   setStatus("Exported " + std::to_string(tl.tracks.size()) + " tracks to " + path);
   return true;
@@ -61,29 +46,9 @@ bool App::exportOtio(const std::string& path) {
 bool App::exportEdl(const std::string& path, TrackId track, int fps) {
   if (!session_->track(track)) { setStatus("Select a track to export"); return false; }
   io::EdlOptions o; o.fps = fps;
-  if (!writeText(path, io::toEdl(editTrackOf(track), session_->sampleRate(), o))) { setStatus("Could not write " + path); return false; }
+  if (!writeText(path, io::toEdl(session::editTrackOf(*session_, track), session_->sampleRate(), o))) { setStatus("Could not write " + path); return false; }
   setStatus("Exported track \"" + session_->track(track)->name + "\" to " + path);
   return true;
-}
-
-std::string App::interchangeResolve(const std::string& file, const std::string& name) const {
-  std::error_code ec;
-  if (!file.empty() && fs::is_regular_file(file, ec)) return file;
-  std::string base = file.empty() ? name : fs::path(file).filename().string();
-  if (base.empty()) return {};
-  if (fs::path(base).extension().empty()) base += ".wav";
-  std::vector<std::string> dirs{session_->recordFolder()};
-  for (const auto& d : libraryDirs_) dirs.push_back(d);
-  for (const auto& kv : connectors_.folders) dirs.push_back(kv.second);
-  for (const auto& d : dirs) {
-    if (d.empty() || !fs::is_directory(d, ec)) continue;
-    const fs::path direct = fs::path(d) / base;
-    if (fs::is_regular_file(direct, ec)) return direct.string();
-    int seen = 0;
-    for (fs::recursive_directory_iterator it(d, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end && seen < 20000; it.increment(ec), ++seen)
-      if (it->is_regular_file(ec) && it->path().filename() == base) return it->path().string();
-  }
-  return {};
 }
 
 bool App::interchangePlace(const io::EditTimeline& tl) {
@@ -110,39 +75,10 @@ bool App::interchangePlace(const io::EditTimeline& tl) {
 void App::placeTimeline(const io::EditTimeline& tl, std::vector<TrackId>& made, int& clips, int& offline) {
   const bool was = deviceRunning_;
   if (was) device_->stop();
-  int tracks = 0;
-  for (const auto& et : tl.tracks) {
-    const TrackId id = session_->addTrack(et.name.empty() ? "Track" : et.name, false, {0, 1});
-    if (id < 0) continue;
-    ++tracks; made.push_back(id);
-    for (const auto& ec : et.clips) {
-      const std::string resolved = interchangeResolve(ec.file, ec.name);
-      int cid = -1;
-      std::string err;
-      if (!resolved.empty()) cid = session_->addFileClip(id, resolved, ec.start, &err);
-      session::Track* t = session_->track(id);
-      if (cid >= 0 && t) {
-        auto list = t->source->playlist();
-        for (auto& c : list) if (c.id == cid) {
-          const std::int64_t media = c.length;                  // addFileClip made the clip the whole file
-          c.offset = std::clamp<std::int64_t>(ec.offset, 0, std::max<std::int64_t>(0, media - 1));
-          c.length = std::clamp<std::int64_t>(ec.length, 1, std::max<std::int64_t>(1, media - c.offset));
-          c.start = std::max<std::int64_t>(0, ec.start);
-          if (!ec.name.empty()) c.name = ec.name;
-          c.gainDb = static_cast<float>(ec.gainDb); c.fadeIn = std::min(ec.fadeIn, c.length / 2); c.fadeOut = std::min(ec.fadeOut, c.length / 2);
-        }
-        t->source->setPlaylist(std::move(list));
-      } else {                                                  // file not found (or not a WAV): an offline clip keeps the place and the name
-        session::Clip c;
-        c.file = ec.file; c.name = ec.name; c.start = std::max<std::int64_t>(0, ec.start); c.offset = std::max<std::int64_t>(0, ec.offset); c.length = std::max<std::int64_t>(1, ec.length);
-        c.muted = false; c.gainDb = static_cast<float>(ec.gainDb); c.fadeIn = std::min(ec.fadeIn, c.length / 2); c.fadeOut = std::min(ec.fadeOut, c.length / 2);
-        session_->addClip(id, std::move(c));
-        ++offline;
-      }
-      ++clips;
-    }
-  }
-  (void)tracks;
+  std::vector<std::string> dirs(libraryDirs_.begin(), libraryDirs_.end());
+  for (const auto& kv : connectors_.folders) dirs.push_back(kv.second);
+  const auto r = session::placeTimeline(*session_, tl, dirs);
+  made = r.made; clips = r.clips; offline = r.offline;
   if (was) { std::string e; device_->start(&e); }
 }
 

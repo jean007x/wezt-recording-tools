@@ -122,6 +122,14 @@ Value Server::toolList() const {
        {{"track", "string", "track holding the vocal"}, {"key", "string", "e.g. 'G major'"}, {"voices", "integer", "1-8"}}, {"track", "key"}},
       {"stretch_audio", "Elastic Audio: change the length of a track's audio without changing pitch. Give ratio (new/old length) or target_bpm (the source tempo is measured unless source_bpm is given).",
        {{"track", "string", "track name"}, {"ratio", "number", "new length / old length, 0.25-4"}, {"target_bpm", "number", "warp to this tempo"}, {"source_bpm", "number", "original tempo"}, {"mode", "string", "polyphonic, rhythmic, monophonic or varispeed"}}, {"track"}},
+      {"analyze_pitch_notes", "Pitch Editor, step 1: cut one clip of a track holding ONE voice or instrument (one note at a time, no chords) into notes and list them, numbered from 1, with pitch and time. Needed before edit_pitch_notes.",
+       {{"track", "string", "track name"}, {"clip", "integer", "which clip of the track, counted from 1 in time order (default 1)"}}, {"track"}},
+      {"edit_pitch_notes", "Pitch Editor, step 2: change notes found by analyze_pitch_notes, and/or snap them to a key. Formants are kept; the clip gets a new audio file and the original is kept. Each edit is {note, semitones, straighten (0..1), gain_db, move_ms, length_ratio (0.25..4)}; leave out what should not change. Snap happens first, explicit edits override it.",
+       {{"track", "string", "track name"}, {"edits", "array", "list of {note, semitones, straighten, gain_db, move_ms, length_ratio}"}, {"snap_key", "string", "snap every note to this key, e.g. 'C major' or 'A minor'"}, {"snap_semitones", "boolean", "snap to the nearest semitone instead of a key"}, {"snap_strength", "number", "0..1, default 1"}}, {"track"}},
+      {"export_timeline", "Write the arrangement for other editors: OpenTimelineIO (.otio, all tracks, sample accurate) or a CMX3600 EDL (.edl, one track, rounded to frames). Written inside the work folder.",
+       {{"format", "string", "otio or edl"}, {"file", "string", "output file name in the work folder"}, {"track", "string", "EDL only: the track to export"}, {"fps", "integer", "EDL only: 24, 25 or 30 (non-drop), default 25"}}, {"format", "file"}},
+      {"import_timeline", "Add the tracks of an OpenTimelineIO or EDL file as new tracks. Media is found by path, then by file name in the work folder; missing media becomes silent offline clips. The file must be in the work folder.",
+       {{"format", "string", "otio or edl"}, {"file", "string", "input file in the work folder"}, {"fps", "integer", "EDL only: 24, 25 or 30, default 25"}}, {"format", "file"}},
       {"pitch_audio", "Elastic Audio: shift a track's pitch by semitones, keeping its length.", {{"track", "string", "track name"}, {"semitones", "number", "-12..12"}, {"mode", "string", "polyphonic, rhythmic, monophonic or varispeed"}}, {"track", "semitones"}},
       {"train_voice_model", "Train a voice model on this computer from recordings on one or more tracks. ONLY for the user's own voice, or a speaker who has agreed: ask the user to confirm that before setting consent=true. Needs at least 20 s of clear solo voice (a few minutes is far better).",
        {{"tracks", "array", "names of tracks holding the recordings"}, {"name", "string", "model name"}, {"owner", "string", "whose voice it is"}, {"consent", "boolean", "true only after the user has confirmed the voice is theirs or the speaker agreed"}}, {"tracks", "name", "consent"}},
@@ -307,6 +315,34 @@ Value Server::callTool(const std::string& name, const Value& a, bool& isErr) {
     return outcome(producer_->makeChoir(a.getString("track"), k, static_cast<int>(std::clamp(a.getNumber("voices", 4), 1.0, 8.0))));
   }
   if (name == "stretch_audio") return outcome(producer_->stretchTrack(a.getString("track"), a.getNumber("ratio", 1.0), a.getNumber("source_bpm", 0), a.getNumber("target_bpm", 0), a.getString("mode")));
+  if (name == "analyze_pitch_notes") return outcome(producer_->analyzePitchNotes(a.getString("track"), static_cast<int>(a.getNumber("clip", 1))));
+  if (name == "edit_pitch_notes") {
+    std::vector<ai::Producer::PitchEdit> edits;
+    if (const auto* arr = a.get("edits")) {
+      if (!arr->isArray()) return err("edits must be a list of objects.");
+      for (const auto& e : arr->items()) {
+        if (!e.isObject() || !e.get("note") || !e.get("note")->isNumber()) return err("Each edit needs a note number.");
+        ai::Producer::PitchEdit pe;
+        pe.note = static_cast<int>(e.getNumber("note"));
+        auto opt = [&](const char* k) -> std::optional<double> { const auto* v = e.get(k); return v && v->isNumber() ? std::optional<double>(v->num()) : std::nullopt; };
+        pe.semitones = opt("semitones"); pe.straighten = opt("straighten"); pe.gainDb = opt("gain_db"); pe.moveMs = opt("move_ms"); pe.lengthRatio = opt("length_ratio");
+        edits.push_back(pe);
+      }
+    }
+    return outcome(producer_->editPitchNotes(a.getString("track"), edits, a.getString("snap_key"), a.getNumber("snap_strength", 1.0), a.getBool("snap_semitones")));
+  }
+  if (name == "export_timeline") {
+    std::string e; const std::string out = resolveOut(a.getString("file"), e);
+    if (out.empty()) return err(e);
+    return outcome(producer_->exportTimeline(a.getString("format"), out, a.getString("track"), static_cast<int>(a.getNumber("fps", 25))));
+  }
+  if (name == "import_timeline") {
+    std::string e; const std::string fmt = a.getString("format");
+    if (fmt != "otio" && fmt != "edl") return err("Format must be otio or edl.");
+    const std::string in = resolveIn2(a.getString("file"), "." + fmt, e);
+    if (in.empty()) return err(e);
+    return outcome(producer_->importTimeline(a.getString("format"), in, static_cast<int>(a.getNumber("fps", 25))));
+  }
   if (name == "pitch_audio") return outcome(producer_->pitchTrack(a.getString("track"), a.getNumber("semitones", 0), a.getString("mode")));
   if (name == "split_voice_takes") {
     std::string e; const std::string in = resolveIn2(a.getString("file"), ".wav", e);

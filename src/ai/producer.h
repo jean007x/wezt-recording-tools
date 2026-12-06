@@ -10,6 +10,10 @@
 #include "music/song.h"
 #include "session/session.h"
 
+#include <optional>
+
+#include "music/note_edit.h"
+
 namespace wezt::ai {
 
 struct Outcome {
@@ -49,6 +53,16 @@ class Producer {
   // Elastic Audio on every clip of a track. Give `ratio` (new/old length), or `targetBpm` (the
   // source tempo is measured unless `sourceBpm` > 0). mode: polyphonic, rhythmic, monophonic, varispeed.
   Outcome stretchTrack(const std::string& track, double ratio, double sourceBpm, double targetBpm, const std::string& mode);
+  // Pitch Editor (music/note_edit.h) on one clip of a track holding ONE voice or instrument: analyze lists the notes (numbered from 1); edit
+  // applies changes to some of them (and/or snaps to a key) and replaces the clip's audio with a new file. Analyze first; edit refuses if the
+  // clip changed since. `clip` counts from 1 in timeline order.
+  struct PitchEdit { int note = 0; std::optional<double> semitones, straighten, gainDb, moveMs, lengthRatio; };
+  Outcome analyzePitchNotes(const std::string& track, int clip = 1);
+  Outcome editPitchNotes(const std::string& track, const std::vector<PitchEdit>& edits, const std::string& snapKey = {}, double snapStrength = 1.0, bool snapSemitones = false);
+  // Timeline interchange. Export writes `outFile` (a full path chosen by the caller): OTIO holds every track, EDL one track (by name).
+  // Import adds new tracks from the file; media is looked up by path, then by name in the work folder.
+  Outcome exportTimeline(const std::string& format, const std::string& outFile, const std::string& track = {}, int fps = 25);
+  Outcome importTimeline(const std::string& format, const std::string& inFile, int fps = 25);
   Outcome pitchTrack(const std::string& track, double semitones, const std::string& mode);
 
   // Voice models (see voice/voice_model.h): trained from scratch on recordings on this computer.
@@ -92,6 +106,7 @@ class Producer {
   bool firstClipAudio(session::TrackId t, AudioBuffer& out, double& rate, std::int64_t& start) const;
 
   session::Session& s_;
+  session::TrackId pitchTrack_ = -1; int pitchClip_ = -1; std::size_t pitchFrames_ = 0, pitchOffset_ = 0; std::vector<music::PitchNote> pitchNotes_;
   std::string dir_;
   MixReport lastReport_;
   music::MidiClip lastMelody_;

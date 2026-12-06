@@ -1,6 +1,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <string>
 
 #include "io/wav.h"
@@ -65,6 +66,36 @@ int main() {
   call(s, "stretch_audio", "{\"track\":\"Bass\",\"ratio\":9}", &err); CHECK(err);
   call(s, "stretch_audio", "{\"track\":\"Nope\",\"ratio\":1.2}", &err); CHECK(err);
   t = call(s, "pitch_audio", "{\"track\":\"Keys\",\"semitones\":2,\"mode\":\"rhythmic\"}", &err); CHECK(!err);
+  {  // Pitch Editor and interchange tools
+    call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"note\":1,\"semitones\":1}]}", &err); CHECK(err);   // not analyzed yet
+    call(s, "analyze_pitch_notes", "{\"track\":\"Nope\"}", &err); CHECK(err);
+    call(s, "analyze_pitch_notes", "{\"track\":\"Melody\",\"clip\":99}", &err); CHECK(err);
+    t = call(s, "analyze_pitch_notes", "{\"track\":\"Melody\"}", &err);   // a synth melody: notes or an honest "none found"
+    if (!err && t.find("Found") != std::string::npos) {
+      call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"note\":9999,\"semitones\":1}]}", &err); CHECK(err);
+      call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"snap_key\":\"H# nonsense\"}", &err); CHECK(err);
+      call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[]}", &err); CHECK(err);   // nothing to do
+      t = call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"note\":1,\"semitones\":2,\"gain_db\":-3}],\"snap_key\":\"A minor\",\"snap_strength\":0.5}", &err);
+      CHECK(!err);
+      call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"note\":1,\"semitones\":2}]}", &err); CHECK(err);   // must analyze again
+    }
+    t = call(s, "export_timeline", "{\"format\":\"otio\",\"file\":\"out/s.otio\"}", &err); CHECK(!err);
+    CHECK(fs::exists(fs::path(dir) / "out" / "s.otio"));
+    t = call(s, "export_timeline", "{\"format\":\"edl\",\"file\":\"out/s.edl\",\"track\":\"Bass\",\"fps\":30}", &err); CHECK(!err);
+    CHECK(fs::exists(fs::path(dir) / "out" / "s.edl"));
+    call(s, "export_timeline", "{\"format\":\"edl\",\"file\":\"out/x.edl\"}", &err); CHECK(err);           // needs a track
+    call(s, "export_timeline", "{\"format\":\"edl\",\"file\":\"out/x.edl\",\"track\":\"Bass\",\"fps\":23}", &err); CHECK(err);
+    call(s, "export_timeline", "{\"format\":\"mp3\",\"file\":\"out/x.mp3\"}", &err); CHECK(err);
+    call(s, "export_timeline", "{\"format\":\"otio\",\"file\":\"../escape.otio\"}", &err); CHECK(err);
+    const std::string before = call(s, "get_state", "{}");
+    t = call(s, "import_timeline", "{\"format\":\"otio\",\"file\":\"out/s.otio\"}", &err); if (err) std::printf("import: %s\n", t.c_str()); CHECK(!err && t.find("Added") != std::string::npos);
+    CHECK(call(s, "get_state", "{}").size() > before.size());
+    t = call(s, "import_timeline", "{\"format\":\"edl\",\"file\":\"out/s.edl\",\"fps\":30}", &err); CHECK(!err);
+    call(s, "import_timeline", "{\"format\":\"otio\",\"file\":\"out/missing.otio\"}", &err); CHECK(err);
+    call(s, "import_timeline", "{\"format\":\"otio\",\"file\":\"/etc/passwd\"}", &err); CHECK(err);
+    { std::ofstream bad(fs::path(dir) / "out" / "bad.otio"); bad << "not json"; }
+    call(s, "import_timeline", "{\"format\":\"otio\",\"file\":\"out/bad.otio\"}", &err); CHECK(err);
+  }
   call(s, "train_voice_model", "{\"tracks\":[\"Melody\"],\"name\":\"x\",\"consent\":false}", &err); CHECK(err);   // refuses without consent
   call(s, "train_voice_model", "{\"tracks\":[\"Melody\"],\"name\":\"x\",\"consent\":true}", &err);    // a synth melody is long enough to train on (it is not a voice, but the model does not know)
   t = call(s, "list_voice_models", "{}", &err); CHECK(!err && (t.find("x") != std::string::npos || t.find("No voice models") != std::string::npos));
