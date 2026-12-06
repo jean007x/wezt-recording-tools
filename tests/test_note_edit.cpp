@@ -249,6 +249,16 @@ int main() {
     std::vector<PitchNote> back(3); std::string e; std::vector<std::string> w;
     CHECK(pitchEditsFromCsv(csv, SR, back, &e, &w));                         // the extra column does not disturb the import
     CHECK(pitchEditsToCsv(n, SR).find("1.000,no,\n") != std::string::npos);     // without labels the column is empty
+    {  // selections from the column: back to spans, the same notes
+      const auto got = selectionsFromCsv(csv, n, 0);
+      CHECK(got.size() == 2 && got[0].first == "chorus   big " && got[1].first == "high");   // order of first appearance
+      CHECK(got[0].second.size() == 2 && got[1].second.size() == 2 && got[1].second[0].first == 1000 && got[1].second[1].second == 3000);
+      CHECK(notesInSpans(n, got[1].second, 0).size() == 2);
+      CHECK(selectionsFromCsv(csv, n, 500)[1].second[0].first == 1500);                        // a clip offset is added
+      CHECK(selectionsFromCsv(pitchEditsToCsv(n, SR), n).empty());                             // no names: nothing
+      CHECK(selectionsFromCsv("note,start_s,end_s,a,b,c,d,e,f,g,h,i,j\n9,0,0,C4,1,0,C4,0,0,0,1,no,x\nzz,0,0,C4,1,0,C4,0,0,0,1,no,x\n1,0,0,C4,1,0,C4,0,0,0,1,no,a||b\n", n).size() == 2);   // bad rows skipped, empty names ignored
+      CHECK(selectionsFromCsv("", n).empty());
+    }
     CHECK(selectionLabels(n, {}).size() == 3 && selectionLabels(n, {})[0].empty());
   }
   if (g_fail == 0) std::puts("note edit tests passed");

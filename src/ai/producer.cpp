@@ -359,6 +359,20 @@ Outcome Producer::savePitchSelection(const std::string& trackName, const std::st
   return {true, std::string(existed ? "Replaced" : "Saved") + " the selection \"" + name + "\": " + std::to_string(targets.size()) + " of " + std::to_string(pitchNotes_.size()) + " notes. It is in the Pitch Editor and the project file, and edit_pitch_notes can use it as selection."};
 }
 
+Outcome Producer::copyPitchSelection(const std::string& trackName, const std::string& name, const std::string& toTrackName, int toClip, const std::string& newName) {
+  const TrackId t = trackByName(trackName), to = toTrackName.empty() ? t : trackByName(toTrackName);
+  if (t < 0 || to < 0) return {false, "I could not find that track."};
+  if (pitchNotes_.empty() || pitchTrack_ != t) return {false, "Analyze this track's clip first (analyze_pitch_notes); its selections are the ones copied."};
+  auto pl = s_.track(to)->source->playlist();
+  std::stable_sort(pl.begin(), pl.end(), [](const session::Clip& a, const session::Clip& b) { return a.start < b.start; });
+  if (toClip < 1 || toClip > static_cast<int>(pl.size())) return {false, "The target track has " + std::to_string(pl.size()) + " clip(s); to_clip must be 1 to " + std::to_string(pl.size()) + "."};
+  const int toId = pl[static_cast<std::size_t>(toClip - 1)].id;
+  if (to == t && toId == pitchClip_) return {false, "That is the same clip; pick another one."};
+  if (!s_.clipNoteSets(t, pitchClip_).count(name)) return {false, "This clip has no saved selection called \"" + name + "\"."};
+  if (!s_.copyClipNoteSet(t, pitchClip_, name, to, toId, newName)) return {false, "Could not copy: the target clip already has a selection with that name (give new_name), or the notes do not overlap the target clip on the timeline."};
+  return {true, "Copied \"" + name + "\" to clip " + std::to_string(toClip) + " of \"" + s_.track(to)->name + "\" as \"" + (newName.empty() ? name : newName) + "\", matching notes by place on the timeline. Analyze that clip to see it."};
+}
+
 Outcome Producer::organizePitchSelection(const std::string& trackName, const std::string& name, const std::string& newName, int position) {
   const TrackId t = trackByName(trackName);
   if (t < 0) return {false, "I could not find a track called \"" + trackName + "\"."};
@@ -376,7 +390,7 @@ Outcome Producer::organizePitchSelection(const std::string& trackName, const std
   return {true, "Done. The selections of this clip, in order: " + order + "."};
 }
 
-Outcome Producer::editPitchNotes(const std::string& trackName, const std::vector<PitchEdit>& edits, const std::string& snapKey, double snapStrength, bool snapSemitones, const std::string& editsCsv, bool preview) {
+Outcome Producer::editPitchNotes(const std::string& trackName, const std::vector<PitchEdit>& edits, const std::string& snapKey, double snapStrength, bool snapSemitones, const std::string& editsCsv, bool preview, bool importSelections) {
   const TrackId t = trackByName(trackName);
   if (t < 0) return {false, "I could not find a track called \"" + trackName + "\"."};
   if (pitchNotes_.empty() || pitchTrack_ != t) return {false, "Analyze this track's clip first (analyze_pitch_notes), then edit its notes."};
@@ -397,6 +411,12 @@ Outcome Producer::editPitchNotes(const std::string& trackName, const std::vector
   }
   const double rate = s_.sampleRate();
   std::vector<std::string> csvWarn;
+  std::vector<std::pair<std::string, std::vector<music::NoteSpan>>> csvSets;
+  if (importSelections) {
+    if (editsCsv.empty()) return {false, "import_selections needs edits_csv."};
+    csvSets = music::selectionsFromCsv(editsCsv, pitchNotes_, static_cast<std::int64_t>(pitchOffset_));
+    if (csvSets.empty()) return {false, "The edit list has no selection column with names in it."};
+  }
   if (!editsCsv.empty()) { std::string ce; if (!music::pitchEditsFromCsv(editsCsv, rate, notes, &ce, &csvWarn)) return {false, ce}; }
   std::string warnText;
   for (const auto& w : csvWarn) warnText += "\nWarning: " + w;
@@ -423,11 +443,18 @@ Outcome Producer::editPitchNotes(const std::string& trackName, const std::vector
   std::vector<std::pair<std::string, std::vector<music::NoteSpan>>> ordered;
   { const auto sets = s_.clipNoteSets(t, pitchClip_); for (const auto& nm : s_.clipNoteSetNames(t, pitchClip_)) if (sets.count(nm)) ordered.emplace_back(nm, sets.at(nm)); }
   const auto labels = music::selectionLabels(notes, ordered, static_cast<std::int64_t>(pitchOffset_));
-  if (preview) return {true, "Preview only; nothing was changed. This is the edit list that would be applied (" + std::to_string(changed) + " edited note(s))." + warnText + "\n" + music::pitchEditsToCsv(notes, rate, false, &labels)};
+  if (preview) return {true, "Preview only; nothing was changed. This is the edit list that would be applied (" + std::to_string(changed) + " edited note(s))." + (csvSets.empty() ? std::string() : " It would also add " + std::to_string(csvSets.size()) + " saved selection(s) from the list (names already on the clip are skipped).") + warnText + "\n" + music::pitchEditsToCsv(notes, rate, false, &labels)};
+  std::string setNote;
+  if (!csvSets.empty()) {   // saved on the clip before the edit, which moves the spans along with the new file
+    const auto have = s_.clipNoteSets(t, pitchClip_);
+    int added = 0, skipped = 0;
+    for (auto& [nm, spans] : csvSets) { if (have.count(nm)) { ++skipped; continue; } s_.setClipNoteSet(t, pitchClip_, nm, spans); ++added; }
+    setNote = " Selections from the list: " + std::to_string(added) + " added" + (skipped ? ", " + std::to_string(skipped) + " skipped because the name already exists" : std::string()) + ".";
+  }
   std::string err;
   if (!s_.processClip(t, pitchClip_, "pitch", [&](AudioBuffer& b, double sr, std::string*) { b = music::applyPitchNotes(b, sr, notes); return true; }, &err)) return {false, "Could not edit: " + err};
   pitchNotes_.clear();                                            // the clip is new audio now: analyze again for further edits
-  return {true, "Edited " + std::to_string(changed) + " note(s) of \"" + tr->name + "\". The original file is kept; analyze again for more edits." + warnText};
+  return {true, "Edited " + std::to_string(changed) + " note(s) of \"" + tr->name + "\". The original file is kept; analyze again for more edits." + setNote + warnText};
 }
 
 Outcome Producer::exportTimeline(const std::string& format, const std::string& outFile, const std::string& track, int fps) {

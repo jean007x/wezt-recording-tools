@@ -252,6 +252,32 @@ std::string noteName(double midi) {
 }
 }  // namespace
 
+std::vector<std::pair<std::string, std::vector<NoteSpan>>> selectionsFromCsv(const std::string& csv, const std::vector<PitchNote>& notes, std::int64_t shiftFrames) {
+  std::vector<std::pair<std::string, std::vector<NoteSpan>>> out;
+  std::istringstream in(csv);
+  std::string line;
+  std::getline(in, line);   // header
+  while (std::getline(in, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    std::vector<std::string> f;
+    std::stringstream ls(line);
+    for (std::string c; std::getline(ls, c, ',');) f.push_back(c);
+    if (f.size() < 13 || f[12].empty()) continue;
+    char* e = nullptr;
+    const long idx = std::strtol(f[0].c_str(), &e, 10);
+    if (*e || idx < 1 || idx > static_cast<long>(notes.size())) continue;
+    const PitchNote& n = notes[static_cast<std::size_t>(idx - 1)];
+    std::stringstream names(f[12]);
+    for (std::string nm; std::getline(names, nm, '|');) {
+      if (nm.empty()) continue;
+      auto it = std::find_if(out.begin(), out.end(), [&](const auto& x) { return x.first == nm; });
+      if (it == out.end()) { out.emplace_back(nm, std::vector<NoteSpan>{}); it = out.end() - 1; }
+      it->second.emplace_back(static_cast<std::int64_t>(n.start) + shiftFrames, static_cast<std::int64_t>(n.end) + shiftFrames);
+    }
+  }
+  return out;
+}
+
 std::vector<std::string> selectionLabels(const std::vector<PitchNote>& notes, const std::vector<std::pair<std::string, std::vector<NoteSpan>>>& sets, std::int64_t shiftFrames) {
   std::vector<std::string> r(notes.size());
   for (const auto& [name, spans] : sets) {

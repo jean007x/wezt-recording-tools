@@ -390,6 +390,27 @@ bool App::pitchEditorImportCsv(const std::string& path) {
   return true;
 }
 
+int App::pitchImportSelectionsFromCsv(const std::string& path) {
+  if (pitchNotes_.empty()) { setStatus("Analyze a clip first"); return -1; }
+  std::ifstream f(path, std::ios::binary);
+  if (!f) { setStatus("Could not read " + path); return -1; }
+  std::ostringstream ss; ss << f.rdbuf();
+  const auto sets = music::selectionsFromCsv(ss.str(), pitchNotes_, pitchOffsetFrames_);
+  if (sets.empty()) { setStatus("The edit list names no selections (its last column, selection, is empty or missing)"); return -1; }
+  const auto have = session_->clipNoteSets(pitchClipTrack_, pitchClipId_);
+  int added = 0, skipped = 0;
+  for (const auto& [nm, spans] : sets) { if (have.count(nm)) { ++skipped; continue; } if (session_->setClipNoteSet(pitchClipTrack_, pitchClipId_, nm, spans)) ++added; }
+  setStatus(std::to_string(added) + " selection(s) added" + (skipped ? ", " + std::to_string(skipped) + " kept as they were (name already exists)" : std::string()));
+  return added;
+}
+
+bool App::pitchCopySelectionToSelectedClip(const std::string& name) {
+  if (selClip_ < 0 || (selTrack_ == pitchClipTrack_ && selClip_ == pitchClipId_)) { setStatus("Select another clip in the edit view to copy to"); return false; }
+  if (!session_->copyClipNoteSet(pitchClipTrack_, pitchClipId_, name, selTrack_, selClip_)) { setStatus("Could not copy: that clip already has a selection of this name, or the notes do not overlap it on the timeline"); return false; }
+  setStatus("Copied \"" + name + "\" to the selected clip; analyze it to see the notes");
+  return true;
+}
+
 void App::drawPitchEditor() {
   const std::set<int> hover = pitchHover_;   // set by last frame's button hover; the buttons are drawn after the note view
   pitchHover_.clear();
@@ -456,6 +477,8 @@ void App::drawPitchEditor() {
         if (ImGui::Button("Rename") && pitchRenameSelection(n, renameTo)) { renameTo.clear(); ImGui::CloseCurrentPopup(); }
         if (ImGui::Button("Move earlier")) pitchMoveSelection(n, -1);
         ImGui::SameLine(); if (ImGui::Button("Move later")) pitchMoveSelection(n, 1);
+        if (ImGui::Button("Copy to selected clip")) pitchCopySelectionToSelectedClip(n);
+        ImGui::SetItemTooltip("Copies this selection to the clip selected in the edit view, matching notes by place on the timeline");
         ImGui::EndPopup();
       }
       ImGui::SetItemTooltip("Select these notes (hold Shift to add to the current selection); they are outlined in the note view while you point here. Right-click to rename or reorder.");
@@ -471,6 +494,8 @@ void App::drawPitchEditor() {
   if (ImGui::Button("Export edit list")) pitchEditorExportCsv(pitchCsvPath_);
   ImGui::SameLine(); if (ImGui::Button("Export edited notes only")) pitchEditorExportCsv(pitchCsvPath_, true);
   ImGui::SameLine(); if (ImGui::Button("Import edit list")) pitchEditorImportCsv(pitchCsvPath_);
+  ImGui::SameLine(); if (ImGui::Button("Import selections")) pitchImportSelectionsFromCsv(pitchCsvPath_);
+  ImGui::SetItemTooltip("Recreates the groups named in the list's selection column on this clip (names that exist are kept)");
   ImGui::EndDisabled();
   for (const auto& w : pitchCsvWarnings_) ImGui::TextWrapped("Warning: %s", w.c_str());
   ImGui::BeginDisabled(false);

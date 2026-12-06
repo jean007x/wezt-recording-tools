@@ -1105,6 +1105,20 @@ int main() {
               CHECK(txt.find(",edited,selection\n") != std::string::npos && txt.find("verse") != std::string::npos);
               std::remove(f.c_str());
             }
+            {  // recreate groups from an exported list; names that exist are kept
+              const std::string f = (std::filesystem::temp_directory_path() / "wezt_pitch_sel2.csv").string();
+              CHECK(app.pitchEditorExportCsv(f));
+              CHECK(app.pitchImportSelectionsFromCsv(f) == 0);                           // all names already exist: nothing added
+              CHECK(app.pitchDeleteSelection("verse") && app.pitchDeleteSelection("chorus"));
+              CHECK(app.pitchImportSelectionsFromCsv(f) == 2 && app.pitchSavedNotes("verse").count(1) == 1 && app.pitchSavedNotes("chorus").count(0) == 1);   // the group comes back
+              CHECK(app.pitchSavedSelections().size() == 3);                              // keep + the two recreated
+              CHECK(app.pitchImportSelectionsFromCsv("/nonexistent_dir_x/none.csv") == -1);
+              { std::ofstream o(f); o << "note,start_s,end_s,a,b,c,d,e,f,g,h,i,selection\n1,0,0,C4,1,0,C4,0,0,0,1,no,\n"; }
+              CHECK(app.pitchImportSelectionsFromCsv(f) == -1);                           // no names in the column
+              std::remove(f.c_str());
+            }
+            // the clip selected is the analyzed one: refused
+            CHECK(!app.pitchCopySelectionToSelectedClip("verse"));
             CHECK(app.pitchDeleteSelection("verse"));
           }
           CHECK(app.pitchSavedNotes("chorus").size() == 2 && app.pitchSavedNotes("chorus").count(0) == 1 && app.pitchSavedNotes("chorus").count(2) == 1);   // what hovering outlines

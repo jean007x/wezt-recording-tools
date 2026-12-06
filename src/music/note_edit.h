@@ -55,6 +55,9 @@ AudioBuffer applyPitchNotes(const AudioBuffer& audio, double sampleRate, const s
 // note name, straighten, level in dB, move in ms, length ratio and whether the note is edited at all. onlyEdited leaves out untouched notes.
 // `selections` (optional, one text per note, see selectionLabels) fills the last column, "selection": the saved selections the note belongs to.
 std::string pitchEditsToCsv(const std::vector<PitchNote>& notes, double sampleRate, bool onlyEdited = false, const std::vector<std::string>* selections = nullptr);
+// Reads the "selection" column of an edit list back into selections, one per name in order of first appearance: each note listed under a name becomes a span
+// of the analyzed note with the same number (its place plus shiftFrames). Rows that name no selection, or a note that does not exist, add nothing.
+std::vector<std::pair<std::string, std::vector<NoteSpan>>> selectionsFromCsv(const std::string& csv, const std::vector<PitchNote>& notes, std::int64_t shiftFrames = 0);
 // For each note, the names of the saved selections (in the given order) whose spans hold it, joined with "|". Names are cleaned for CSV (commas, quotes and line breaks become spaces).
 std::vector<std::string> selectionLabels(const std::vector<PitchNote>& notes, const std::vector<std::pair<std::string, std::vector<NoteSpan>>>& sets, std::int64_t shiftFrames = 0);
 

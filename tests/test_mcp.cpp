@@ -130,6 +130,21 @@ int main() {
         call(s, "save_pitch_selection", "{\"track\":\"Melody\",\"name\":\"zz\",\"delete\":true}", &err);
         call(s, "save_pitch_selection", "{\"track\":\"Melody\",\"name\":\"bb\",\"delete\":true}", &err);
       }
+      {  // selections from a CSV, and copying between clips
+        call(s, "analyze_pitch_notes", "{\"track\":\"Melody\"}", &err);
+        call(s, "save_pitch_selection", "{\"track\":\"Melody\",\"name\":\"grp\",\"notes\":[1,2]}", &err); CHECK(!err);
+        t = call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"semitones\":1,\"notes\":[1]}],\"preview\":true}", &err);
+        const std::string csvText = t.substr(t.find("note,start_s"));
+        { std::ofstream c(fs::path(dir) / "out" / "grp.csv"); c << csvText; }
+        call(s, "save_pitch_selection", "{\"track\":\"Melody\",\"name\":\"grp\",\"delete\":true}", &err); CHECK(!err);
+        t = call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits_csv\":\"out/grp.csv\",\"import_selections\":true,\"preview\":true}", &err);
+        CHECK(!err && t.find("It would also add") != std::string::npos);        // preview adds nothing
+        call(s, "analyze_pitch_notes", "{\"track\":\"Melody\"}", &err);
+        call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"import_selections\":true,\"edits\":[{\"notes\":[1],\"semitones\":1}],\"preview\":true}", &err); CHECK(err);   // needs edits_csv
+        call(s, "copy_pitch_selection", "{\"track\":\"Melody\",\"name\":\"nope\",\"to_clip\":1}", &err); CHECK(err);
+        call(s, "copy_pitch_selection", "{\"track\":\"Melody\",\"name\":\"nope\",\"to_clip\":99}", &err); CHECK(err);
+        call(s, "copy_pitch_selection", "{\"track\":\"Nope\",\"name\":\"x\",\"to_clip\":1}", &err); CHECK(err);
+      }
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"selection\":\"nothing\",\"semitones\":1}],\"preview\":true}", &err); CHECK(err);   // no such selection
       {  // a selection saved on the clip (as the editor does) picks its notes
         const auto tid = s.session().trackIds();
@@ -152,6 +167,19 @@ int main() {
       t = call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"note\":1,\"semitones\":2,\"gain_db\":-3}],\"snap_key\":\"A minor\",\"snap_strength\":0.5}", &err);
       CHECK(!err);
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"note\":1,\"semitones\":2}]}", &err); CHECK(err);   // must analyze again
+    }
+    {   // the real edit with a list that names a group: the group lands on the clip and moves with the new file (the clip was edited above, so write a list for the current analysis)
+      call(s, "analyze_pitch_notes", "{\"track\":\"Melody\"}", &err);
+      call(s, "save_pitch_selection", "{\"track\":\"Melody\",\"name\":\"grp\",\"notes\":[1,2]}", &err); CHECK(!err);
+      t = call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"semitones\":1,\"notes\":[1]}],\"preview\":true}", &err);
+      { std::ofstream c(fs::path(dir) / "out" / "grp.csv"); c << t.substr(t.find("note,start_s")); }
+      call(s, "save_pitch_selection", "{\"track\":\"Melody\",\"name\":\"grp\",\"delete\":true}", &err); CHECK(!err);
+      t = call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits_csv\":\"out/grp.csv\",\"import_selections\":true}", &err);
+      
+      CHECK(!err && t.find("added") != std::string::npos && t.find("0 added") == std::string::npos);
+      t = call(s, "analyze_pitch_notes", "{\"track\":\"Melody\"}", &err);
+      CHECK(!err && t.find("\"grp\"") != std::string::npos);
+      call(s, "save_pitch_selection", "{\"track\":\"Melody\",\"name\":\"grp\",\"delete\":true}", &err); CHECK(!err);
     }
     t = call(s, "export_timeline", "{\"format\":\"otio\",\"file\":\"out/s.otio\"}", &err); CHECK(!err);
     CHECK(fs::exists(fs::path(dir) / "out" / "s.otio"));

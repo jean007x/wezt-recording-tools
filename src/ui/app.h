@@ -236,6 +236,8 @@ class App {
   int pitchRecallSelection(const std::string& name, bool additive = false);   // how many notes, or -1 when there is no such selection
   bool pitchDeleteSelection(const std::string& name);
   std::vector<std::string> pitchSavedSelections() const;   // in the user's order
+  int pitchImportSelectionsFromCsv(const std::string& path);   // recreates the groups named in an edit list's selection column on the clip (names that exist are kept); how many added, -1 on a bad file
+  bool pitchCopySelectionToSelectedClip(const std::string& name);   // to the clip selected in the edit view, matched by place on the timeline
   bool pitchRenameSelection(const std::string& from, const std::string& to);
   bool pitchMoveSelection(const std::string& name, int step);   // -1 one place earlier, +1 one place later
   std::vector<std::string> pitchSelectionLabels() const;       // per note: the saved selections it belongs to (the CSV's selection column)

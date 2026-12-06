@@ -218,6 +218,9 @@ class Session {
   std::vector<std::string> clipNoteSetNames(TrackId t, int clipId) const;   // in the user's order (new names go last)
   // Renames a selection (false when `from` is unknown, `to` is empty or already taken); it keeps its place. moveClipNoteSet puts a name at a 0-based position (clamped).
   bool renameClipNoteSet(TrackId t, int clipId, const std::string& from, const std::string& to);
+  // Copies a selection to another clip, matching notes by place on the timeline (the spans are moved from the source clip's file to the target's; spans outside the target's
+  // used part are dropped). False when the source name is unknown, the target name (default: the same) is empty or taken, or nothing lands inside the target clip.
+  bool copyClipNoteSet(TrackId fromTrack, int fromClip, const std::string& name, TrackId toTrack, int toClip, const std::string& toName = {});
   bool moveClipNoteSet(TrackId t, int clipId, const std::string& name, std::size_t position);
   bool processClip(TrackId t, int clipId, const std::string& tag, const std::function<bool(AudioBuffer&, double sampleRate, std::string*)>& fn, std::string* error = nullptr, bool followLength = false);
   // followLength: the clip takes the length of what `fn` returns (time-stretch); otherwise it keeps its length.

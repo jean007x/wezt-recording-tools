@@ -61,8 +61,10 @@ class Producer {
   // Names a group of the analyzed notes (picked with the same selectors as an edit; the edit fields are ignored) on the clip, or removes the name. The Pitch Editor sees it too.
   Outcome savePitchSelection(const std::string& track, const std::string& name, const PitchEdit& pick, bool remove = false);
   // Renames a saved selection and/or moves it to a 1-based position among the clip's selections.
+  // Copies a saved selection of the analyzed clip to another clip (number counted from 1 in time order), matching notes by place on the timeline.
+  Outcome copyPitchSelection(const std::string& track, const std::string& name, const std::string& toTrack, int toClip, const std::string& newName = {});
   Outcome organizePitchSelection(const std::string& track, const std::string& name, const std::string& newName, int position = 0);
-  Outcome editPitchNotes(const std::string& track, const std::vector<PitchEdit>& edits, const std::string& snapKey = {}, double snapStrength = 1.0, bool snapSemitones = false, const std::string& editsCsv = {}, bool preview = false);
+  Outcome editPitchNotes(const std::string& track, const std::vector<PitchEdit>& edits, const std::string& snapKey = {}, double snapStrength = 1.0, bool snapSemitones = false, const std::string& editsCsv = {}, bool preview = false, bool importSelections = false);
   // Timeline interchange. Export writes `outFile` (a full path chosen by the caller): OTIO holds every track, EDL one track (by name).
   // Import adds new tracks from the file; media is looked up by path, then by name in the work folder.
   Outcome exportTimeline(const std::string& format, const std::string& outFile, const std::string& track = {}, int fps = 25);

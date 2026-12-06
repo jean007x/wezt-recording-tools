@@ -801,6 +801,30 @@ bool Session::renameClipNoteSet(TrackId id, int clipId, const std::string& from,
   return false;
 }
 
+bool Session::copyClipNoteSet(TrackId fromTrack, int fromClip, const std::string& name, TrackId toTrack, int toClip, const std::string& toName) {
+  const Track* ft = track(fromTrack);
+  const Track* tt = track(toTrack);
+  if (!ft || !tt) return false;
+  const std::string target = toName.empty() ? name : toName;
+  const Clip* src = nullptr;
+  const auto fl = ft->source->playlist();
+  for (const auto& c : fl) if (c.id == fromClip) src = &c;
+  const Clip* dst = nullptr;
+  const auto tl = tt->source->playlist();
+  for (const auto& c : tl) if (c.id == toClip) dst = &c;
+  if (!src || !dst) return false;
+  const auto it = src->noteSets.find(name);
+  if (it == src->noteSets.end() || dst->noteSets.count(target)) return false;
+  NoteSpans moved;
+  for (const auto& sp : it->second) {   // file frames -> timeline frames -> the target's file frames
+    const std::int64_t a = sp.first - src->offset + src->start - dst->start + dst->offset, b = sp.second - src->offset + src->start - dst->start + dst->offset;
+    if (b <= dst->offset || a >= dst->offset + dst->length) continue;   // outside the part of the target that plays
+    moved.emplace_back(a, b);
+  }
+  if (moved.empty()) return false;
+  return setClipNoteSet(toTrack, toClip, target, std::move(moved));
+}
+
 bool Session::moveClipNoteSet(TrackId id, int clipId, const std::string& name, std::size_t position) {
   Track* t = track(id);
   if (!t) return false;

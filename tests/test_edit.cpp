@@ -242,6 +242,27 @@ void testSessionVcaAndSave() {
     CHECK(s.moveClipNoteSet(a, noteClip, "alpha", 0) && s.clipNoteSetNames(a, noteClip)[0] == "alpha");
     CHECK(s.moveClipNoteSet(a, noteClip, "alpha", 99) && s.clipNoteSetNames(a, noteClip).back() == "alpha");   // clamped to the end
     CHECK(!s.moveClipNoteSet(a, noteClip, "nope", 0));
+    {  // copy between clips by place on the timeline: clip B starts 1000 frames later and uses its file from frame 200
+      Clip other = burstClip(); other.name = "second take"; other.file = "missing2.wav"; other.audio = nullptr;
+      other.start = 1000; other.offset = 200; other.length = 6000;
+      const int cid = s.addClip(a, other);
+      CHECK(s.setClipNoteSet(a, noteClip, "span", {{100, 5000}}));   // source clip: start 0, offset 0 (burstClip defaults)
+      const auto src = s.track(a)->source->playlist();
+      std::int64_t sOff = 0, sStart = 0;
+      for (const auto& c : src) if (c.id == noteClip) { sOff = c.offset; sStart = c.start; }
+      CHECK(s.copyClipNoteSet(a, noteClip, "span", a, cid));
+      const auto got = s.clipNoteSets(a, cid);
+      CHECK(got.count("span") == 1 && got.at("span").size() == 1);
+      // file frame 100 of the source = timeline 100 + sStart - sOff; in the target file that is that - 1000 + 200
+      CHECK(got.at("span")[0].first == 100 - sOff + sStart - 1000 + 200);
+      CHECK(!s.copyClipNoteSet(a, noteClip, "span", a, cid));                       // name taken on the target
+      CHECK(s.copyClipNoteSet(a, noteClip, "span", a, cid, "span 2") && s.clipNoteSetNames(a, cid).back() == "span 2");
+      CHECK(!s.copyClipNoteSet(a, noteClip, "nope", a, cid) && !s.copyClipNoteSet(a, noteClip, "span", a, 9999) && !s.copyClipNoteSet(a, 9999, "span", a, cid));
+      CHECK(s.setClipNoteSet(a, noteClip, "far", {{900000, 901000}}));              // lands outside the target's used part
+      CHECK(!s.copyClipNoteSet(a, noteClip, "far", a, cid));
+      s.removeClip(a, cid);
+      s.setClipNoteSet(a, noteClip, "span", {}); s.setClipNoteSet(a, noteClip, "far", {});
+    }
     CHECK(s.moveClipNoteSet(a, noteClip, "alpha", 1) && s.setClipNoteSet(a, noteClip, "beta", {}) && s.clipNoteSetNames(a, noteClip).size() == 2);   // removing a name drops it from the order
   }
   CHECK(s.save((dir / "t.wezt").string()));
