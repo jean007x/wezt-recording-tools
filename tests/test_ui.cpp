@@ -1055,6 +1055,19 @@ int main() {
         CHECK(app.pitchSelectPitchText("banana", "") == -1 && app.pitchSelectPitchText("", "C99") == -1);   // bad text: selection kept
         const std::string top = std::to_string(static_cast<int>(std::round(N[2].midi)));
         CHECK(app.pitchSelectPitchText(top, top) >= 1 && app.pitchSelection().count(2) == 1);
+        {  // combined: time + pitch + edit state (note 2 carries a 2-semitone shift from earlier in this block? make it explicit)
+          app.pitchEditorReset();
+          app.pitchNotes()[1].shift = 2;
+          CHECK(app.pitchSelectWhere(0, 1e9, "", "", 1) == 1 && app.pitchSelection().count(1) == 1);        // edited only
+          CHECK(app.pitchSelectWhere(0, 1e9, "", "", 2) == 2 && app.pitchSelection().count(1) == 0);        // untouched only
+          CHECK(app.pitchSelectWhere(0, 1e9, "", "", 0) == 3);
+          const std::string m2 = std::to_string(static_cast<int>(std::round(N[2].midi)));
+          CHECK(app.pitchSelectWhere(0, 1e9, m2, m2, 2) >= 1 && app.pitchSelection().count(2) == 1);        // pitch and state together
+          CHECK(app.pitchSelectWhere(0, 1e9, m2, m2, 1) == 0 && app.pitchSelection().empty());              // note 3 is not edited
+          CHECK(app.pitchSelectWhere(1e8, 1e9, "", "", 0) == 0);                                            // time excludes everything
+          CHECK(app.pitchSelectWhere(0, 1e9, "nope", "", 0) == -1);
+          app.pitchEditorReset();
+        }
         app.pitchSelect(-1);
       }
       CHECK(!app.pitchEditorExportCsv("/nonexistent_dir_x/e.csv"));

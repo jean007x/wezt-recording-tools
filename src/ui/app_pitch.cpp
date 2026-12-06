@@ -1,5 +1,6 @@
 // Pitch Editor: note-level pitch editing of one monophonic clip (see music/note_edit.h).
 #include <algorithm>
+#include <iterator>
 #include <cmath>
 #include <fstream>
 #include <sstream>
@@ -140,6 +141,27 @@ int App::pitchSelectPitchText(const std::string& lo, const std::string& hi, bool
   if (!lo.empty() && !music::parseNoteName(lo, a)) { setStatus("\"" + lo + "\" is not a note: use a name like C5 or Bb3, or a MIDI number"); return -1; }
   if (!hi.empty() && !music::parseNoteName(hi, b)) { setStatus("\"" + hi + "\" is not a note: use a name like C5 or Bb3, or a MIDI number"); return -1; }
   const int n = pitchSelectPitchRange(a, b, additive);
+  setStatus(std::to_string(n) + " note(s) selected");
+  return n;
+}
+
+int App::pitchSelectWhere(double fromS, double toS, const std::string& lo, const std::string& hi, int state, bool additive) {
+  const double inf = 1e18;
+  double a = -inf, b = inf;
+  if (!lo.empty() && !music::parseNoteName(lo, a)) { setStatus("\"" + lo + "\" is not a note: use a name like C5 or Bb3, or a MIDI number"); return -1; }
+  if (!hi.empty() && !music::parseNoteName(hi, b)) { setStatus("\"" + hi + "\" is not a note: use a name like C5 or Bb3, or a MIDI number"); return -1; }
+  if (toS < fromS) std::swap(fromS, toS);
+  if (b < a) std::swap(a, b);
+  const auto byTime = music::notesInTimeRange(pitchNotes_, session_->sampleRate(), fromS, toS), byPitch = music::notesInPitchRange(pitchNotes_, a, b);
+  std::vector<std::size_t> hit;
+  std::set_intersection(byTime.begin(), byTime.end(), byPitch.begin(), byPitch.end(), std::back_inserter(hit));
+  if (state == 1 || state == 2) {
+    const auto byState = music::notesByEditState(pitchNotes_, state == 1);
+    std::vector<std::size_t> both;
+    std::set_intersection(hit.begin(), hit.end(), byState.begin(), byState.end(), std::back_inserter(both));
+    hit = std::move(both);
+  }
+  const int n = selectIdx(pitchMulti_, pitchSel_, hit, additive);
   setStatus(std::to_string(n) + " note(s) selected");
   return n;
 }
@@ -331,20 +353,6 @@ void App::drawPitchEditor() {
   if (ImGui::Button("Split note")) pitchEditorSplit(static_cast<std::size_t>(pitchSel_));
   ImGui::SetItemTooltip("Cuts the selected note in half; select a note by clicking it in the view");
   ImGui::SameLine(); if (ImGui::Button("Select all")) pitchSelectAll();
-  {  // select by time range (seconds from the clip start; an empty "to" means the end of the clip)
-    static float fromS = 0.f, toS = 0.f; static bool add = false;
-    ImGui::SetNextItemWidth(style::px(70.f)); ImGui::InputFloat("from s", &fromS, 0.f, 0.f, "%.2f");
-    ImGui::SameLine(); ImGui::SetNextItemWidth(style::px(70.f)); ImGui::InputFloat("to s", &toS, 0.f, 0.f, "%.2f");
-    ImGui::SameLine(); ImGui::Checkbox("add", &add);
-    ImGui::SameLine(); if (ImGui::Button("Select range")) pitchSelectTimeRange(fromS, toS > 0.f ? toS : 1e9, add);
-  }
-  {  // select by pitch range: note names (C5, Bb3) or MIDI numbers; an empty field leaves that end open
-    static std::string lo, hi; static bool add = false;
-    ImGui::SetNextItemWidth(style::px(70.f)); ImGui::InputText("lowest note", &lo);
-    ImGui::SameLine(); ImGui::SetNextItemWidth(style::px(70.f)); ImGui::InputText("highest note", &hi);
-    ImGui::SameLine(); ImGui::Checkbox("add##pitch", &add);
-    ImGui::SameLine(); if (ImGui::Button("Select pitches")) pitchSelectPitchText(lo, hi, add);
-  }
   ImGui::SetItemTooltip("Ctrl+A");
   ImGui::SameLine(); if (ImGui::Button("Invert selection")) pitchInvertSelection();
   ImGui::SameLine(); if (ImGui::Button("Copy edits")) pitchCopyEdits(static_cast<std::size_t>(pitchSel_));
@@ -356,6 +364,19 @@ void App::drawPitchEditor() {
   ImGui::SameLine(); if (ImGui::Button(stemPreviewing() == 96 ? "Stop preview" : "Preview")) previewPitchEdit(stemPreviewing() != 96);
   ImGui::SetItemTooltip("Plays the edited clip (as mono) on a temporary track; nothing is changed");
   ImGui::SameLine(); if (ImGui::Button("Apply")) pitchEditorApply();
+  {  // select by time, pitch and edit state: each button uses only its own fields, "Select matching" uses all of them
+    static float fromS = 0.f, toS = 0.f; static std::string lo, hi; static bool add = false; static int state = 0;
+    ImGui::SetNextItemWidth(style::px(70.f)); ImGui::InputFloat("from s", &fromS, 0.f, 0.f, "%.2f");
+    ImGui::SameLine(); ImGui::SetNextItemWidth(style::px(70.f)); ImGui::InputFloat("to s", &toS, 0.f, 0.f, "%.2f");
+    ImGui::SameLine(); ImGui::SetNextItemWidth(style::px(70.f)); ImGui::InputText("lowest note", &lo);
+    ImGui::SameLine(); ImGui::SetNextItemWidth(style::px(70.f)); ImGui::InputText("highest note", &hi);
+    ImGui::SetNextItemWidth(style::px(130.f)); ImGui::Combo("notes", &state, "any\0edited only\0untouched only\0");
+    ImGui::SameLine(); ImGui::Checkbox("add to selection", &add);
+    if (ImGui::Button("Select range")) pitchSelectTimeRange(fromS, toS > 0.f ? toS : 1e9, add);
+    ImGui::SameLine(); if (ImGui::Button("Select pitches")) pitchSelectPitchText(lo, hi, add);
+    ImGui::SameLine(); if (ImGui::Button("Select matching")) pitchSelectWhere(fromS, toS > 0.f ? toS : 1e9, lo, hi, state, add);
+    ImGui::SetItemTooltip("Notes that match the time range, the pitch range and the edit state all together (a \"to\" of 0 means the end of the clip)");
+  }
   ImGui::InputText("Edit list (CSV)", &pitchCsvPath_);
   ImGui::BeginDisabled(pitchNotes_.empty() || pitchCsvPath_.empty());
   if (ImGui::Button("Export edit list")) pitchEditorExportCsv(pitchCsvPath_);

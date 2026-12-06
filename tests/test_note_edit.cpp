@@ -214,6 +214,14 @@ int main() {
     CHECK(parseNoteName("60", m) && m == 60 && parseNoteName("-1", m) && m == -1);
     CHECK(!parseNoteName("", m) && !parseNoteName("H4", m) && !parseNoteName("C", m) && !parseNoteName("C#x", m) && !parseNoteName("C99", m) && !parseNoteName("nan", m));
   }
+  {  // edit state
+    std::vector<PitchNote> n(3);
+    n[1].shift = 1; n[2].lengthRatio = 1.5;
+    CHECK(!isNoteEdited(n[0]) && isNoteEdited(n[1]) && isNoteEdited(n[2]));
+    CHECK(notesByEditState(n, true).size() == 2 && notesByEditState(n, false).size() == 1 && notesByEditState(n, false)[0] == 0);
+    n[0].gainDb = 0.004; n[0].moveFrames = 0; CHECK(!isNoteEdited(n[0]));                    // below the threshold: untouched
+    n[0].moveFrames = 1; CHECK(isNoteEdited(n[0]));
+  }
   if (g_fail == 0) std::puts("note edit tests passed");
   return g_fail ? 1 : 0;
 }

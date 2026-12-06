@@ -88,6 +88,11 @@ int main() {
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"min_note\":\"G9\",\"semitones\":1}],\"preview\":true}", &err); CHECK(err);   // nothing that high
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"min_note\":\"C5\",\"max_note\":\"C4\",\"semitones\":1}],\"preview\":true}", &err); CHECK(err);
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"min_note\":\"banana\",\"semitones\":1}],\"preview\":true}", &err); CHECK(err);
+      t = call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"edited\":false,\"semitones\":-12}],\"preview\":true}", &err);
+      CHECK(!err && t.find("yes") != std::string::npos);                              // every untouched note
+      call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"edited\":true,\"semitones\":1}],\"preview\":true}", &err); CHECK(err);   // nothing is edited yet, no snap
+      t = call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"snap_semitones\":true,\"snap_strength\":1,\"edits\":[{\"note\":1,\"semitones\":1},{\"edited\":true,\"gain_db\":-2}],\"preview\":true}", &err); CHECK(!err);   // later edit sees note 1 as edited
+      call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"edited\":\"yes\",\"semitones\":1}],\"preview\":true}", &err); CHECK(err);
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"from_s\":900,\"semitones\":1}],\"preview\":true}", &err); CHECK(err);   // no note there
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"from_s\":2,\"to_s\":1,\"semitones\":1}],\"preview\":true}", &err); CHECK(err);
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"semitones\":1}],\"preview\":true}", &err); CHECK(err);                  // neither note nor range

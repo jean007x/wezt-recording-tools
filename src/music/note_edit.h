@@ -62,6 +62,10 @@ bool pitchEditsFromCsv(const std::string& csv, double sampleRate, std::vector<Pi
 // may be left open with +-infinity). Pitch is the detected note rounded to a semitone, picked when it lies in [loMidi, hiMidi] inclusive.
 std::vector<std::size_t> notesInTimeRange(const std::vector<PitchNote>& notes, double sampleRate, double fromS, double toS);
 std::vector<std::size_t> notesInPitchRange(const std::vector<PitchNote>& notes, double loMidi, double hiMidi);
+// True when the note carries any edit (pitch shift, straighten, level, move or length).
+bool isNoteEdited(const PitchNote& n);
+// The edited (or, with false, the untouched) notes.
+std::vector<std::size_t> notesByEditState(const std::vector<PitchNote>& notes, bool edited);
 // "C5", "c#4", "Bb3" or a MIDI number such as "72" (C4 = 60). False when the text is neither.
 bool parseNoteName(const std::string& text, double& midi);
 

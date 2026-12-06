@@ -321,15 +321,20 @@ Outcome Producer::editPitchNotes(const std::string& trackName, const std::vector
       if (e.note < 1 || e.note > static_cast<int>(notes.size())) return {false, "Note " + std::to_string(e.note) + " does not exist; notes are numbered 1 to " + std::to_string(notes.size()) + "."};
       targets.push_back(static_cast<std::size_t>(e.note - 1));
     } else {
-      if (!e.fromS && !e.toS && !e.minMidi && !e.maxMidi) return {false, "Each edit needs a note number, or from_s/to_s (time) and/or min_note/max_note (pitch) to pick the notes."};
+      if (!e.fromS && !e.toS && !e.minMidi && !e.maxMidi && !e.edited) return {false, "Each edit needs a note number, or from_s/to_s (time), min_note/max_note (pitch) and/or edited (true or false) to pick the notes."};
       for (const auto* v : {&e.fromS, &e.toS, &e.minMidi, &e.maxMidi}) if (*v && !std::isfinite(**v)) return {false, "Ranges must be numbers."};
       const double inf = std::numeric_limits<double>::infinity();
       const double lo = e.fromS ? *e.fromS : -inf, hi = e.toS ? *e.toS : inf, plo = e.minMidi ? *e.minMidi : -inf, phi = e.maxMidi ? *e.maxMidi : inf;
       if (hi < lo) return {false, "to_s is before from_s."};
       if (phi < plo) return {false, "max_note is below min_note."};
       const auto byTime = music::notesInTimeRange(notes, rate, lo, hi), byPitch = music::notesInPitchRange(notes, plo, phi);
-      std::set_intersection(byTime.begin(), byTime.end(), byPitch.begin(), byPitch.end(), std::back_inserter(targets));   // both ranges must hold
-      if (targets.empty()) return {false, "No note matches that time and pitch range; use analyze_pitch_notes to see the notes."};
+      std::vector<std::size_t> both;
+      std::set_intersection(byTime.begin(), byTime.end(), byPitch.begin(), byPitch.end(), std::back_inserter(both));   // every given selector must hold
+      if (e.edited) {
+        const auto byState = music::notesByEditState(notes, *e.edited);   // judged now: after the snap and any earlier edit in this list
+        std::set_intersection(both.begin(), both.end(), byState.begin(), byState.end(), std::back_inserter(targets));
+      } else targets = std::move(both);
+      if (targets.empty()) return {false, "No note matches those selectors; use analyze_pitch_notes to see the notes."};
     }
     if (!finite(e.semitones) || !finite(e.straighten) || !finite(e.gainDb) || !finite(e.moveMs) || !finite(e.lengthRatio)) return {false, "Edit values must be numbers."};
     for (std::size_t ti : targets) {
@@ -345,7 +350,7 @@ Outcome Producer::editPitchNotes(const std::string& trackName, const std::vector
     }
   }
   int changed = 0;
-  for (const auto& n : notes) if (std::fabs(n.shift) >= 0.005 || n.straighten > 0 || std::fabs(n.gainDb) >= 0.005 || n.moveFrames != 0 || std::fabs(n.lengthRatio - 1.0) > 1e-3) ++changed;
+  for (const auto& n : notes) if (music::isNoteEdited(n)) ++changed;
   if (changed == 0) return {false, "Nothing to change: give at least one edit or a snap."};
   if (preview) return {true, "Preview only; nothing was changed. This is the edit list that would be applied (" + std::to_string(changed) + " edited note(s))." + warnText + "\n" + music::pitchEditsToCsv(notes, rate)};
   std::string err;

@@ -257,7 +257,7 @@ std::string pitchEditsToCsv(const std::vector<PitchNote>& notes, double sampleRa
   const double sr = sampleRate > 0 ? sampleRate : 1.0;
   for (std::size_t i = 0; i < notes.size(); ++i) {
     const PitchNote& n = notes[i];
-    const bool edited = std::fabs(n.shift) >= 0.005 || n.straighten > 0 || std::fabs(n.gainDb) >= 0.005 || n.moveFrames != 0 || std::fabs(n.lengthRatio - 1.0) > 1e-3;
+    const bool edited = isNoteEdited(n);
     if (onlyEdited && !edited) continue;
     char b[256];
     std::snprintf(b, sizeof b, "%zu,%.4f,%.4f,%s,%.2f,%.2f,%s,%.2f,%.2f,%.1f,%.3f,%s\n", i + 1, n.start / sr, n.end / sr, noteName(n.midi).c_str(), n.hz,
@@ -311,6 +311,16 @@ bool pitchEditsFromCsv(const std::string& csv, double sampleRate, std::vector<Pi
   (void)rows;   // a shorter list is normal ("edited notes only"), so the count is not checked
   notes = std::move(out);
   return true;
+}
+
+bool isNoteEdited(const PitchNote& n) {
+  return std::fabs(n.shift) >= 0.005 || n.straighten > 0 || std::fabs(n.gainDb) >= 0.005 || n.moveFrames != 0 || std::fabs(n.lengthRatio - 1.0) > 1e-3;
+}
+
+std::vector<std::size_t> notesByEditState(const std::vector<PitchNote>& notes, bool edited) {
+  std::vector<std::size_t> r;
+  for (std::size_t i = 0; i < notes.size(); ++i) if (isNoteEdited(notes[i]) == edited) r.push_back(i);
+  return r;
 }
 
 std::vector<std::size_t> notesInTimeRange(const std::vector<PitchNote>& notes, double sampleRate, double fromS, double toS) {
