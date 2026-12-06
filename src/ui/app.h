@@ -235,7 +235,10 @@ class App {
   bool pitchSaveSelection(const std::string& name);
   int pitchRecallSelection(const std::string& name, bool additive = false);   // how many notes, or -1 when there is no such selection
   bool pitchDeleteSelection(const std::string& name);
-  std::vector<std::string> pitchSavedSelections() const;
+  std::vector<std::string> pitchSavedSelections() const;   // in the user's order
+  bool pitchRenameSelection(const std::string& from, const std::string& to);
+  bool pitchMoveSelection(const std::string& name, int step);   // -1 one place earlier, +1 one place later
+  std::vector<std::string> pitchSelectionLabels() const;       // per note: the saved selections it belongs to (the CSV's selection column)
   std::set<int> pitchSavedNotes(const std::string& name) const;   // the notes of a saved selection in the current analysis (what hovering its button outlines)
   const std::set<int>& pitchHighlight() const { return pitchHover_; }
   void pitchSelectAll();

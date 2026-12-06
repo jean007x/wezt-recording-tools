@@ -252,17 +252,29 @@ std::string noteName(double midi) {
 }
 }  // namespace
 
-std::string pitchEditsToCsv(const std::vector<PitchNote>& notes, double sampleRate, bool onlyEdited) {
-  std::string out = "note,start_s,end_s,detected_note,detected_hz,shift_semitones,target_note,straighten,gain_db,move_ms,length_ratio,edited\n";
+std::vector<std::string> selectionLabels(const std::vector<PitchNote>& notes, const std::vector<std::pair<std::string, std::vector<NoteSpan>>>& sets, std::int64_t shiftFrames) {
+  std::vector<std::string> r(notes.size());
+  for (const auto& [name, spans] : sets) {
+    std::string clean = name;
+    for (char& c : clean) if (c == ',' || c == '"' || c == '|' || static_cast<unsigned char>(c) < 0x20) c = ' ';
+    for (std::size_t i : notesInSpans(notes, spans, shiftFrames)) r[i] += (r[i].empty() ? "" : "|") + clean;
+  }
+  return r;
+}
+
+std::string pitchEditsToCsv(const std::vector<PitchNote>& notes, double sampleRate, bool onlyEdited, const std::vector<std::string>* selections) {
+  std::string out = "note,start_s,end_s,detected_note,detected_hz,shift_semitones,target_note,straighten,gain_db,move_ms,length_ratio,edited,selection\n";
   const double sr = sampleRate > 0 ? sampleRate : 1.0;
   for (std::size_t i = 0; i < notes.size(); ++i) {
     const PitchNote& n = notes[i];
     const bool edited = isNoteEdited(n);
     if (onlyEdited && !edited) continue;
     char b[256];
-    std::snprintf(b, sizeof b, "%zu,%.4f,%.4f,%s,%.2f,%.2f,%s,%.2f,%.2f,%.1f,%.3f,%s\n", i + 1, n.start / sr, n.end / sr, noteName(n.midi).c_str(), n.hz,
+    std::snprintf(b, sizeof b, "%zu,%.4f,%.4f,%s,%.2f,%.2f,%s,%.2f,%.2f,%.1f,%.3f,%s,", i + 1, n.start / sr, n.end / sr, noteName(n.midi).c_str(), n.hz,
                   n.shift, noteName(n.midi + n.shift).c_str(), n.straighten, n.gainDb, n.moveFrames * 1000.0 / sr, n.lengthRatio, edited ? "yes" : "no");
     out += b;
+    if (selections && i < selections->size()) out += (*selections)[i];
+    out += '\n';
   }
   return out;
 }

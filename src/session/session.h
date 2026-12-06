@@ -215,6 +215,10 @@ class Session {
   using NoteSpans = std::vector<std::pair<std::int64_t, std::int64_t>>;
   bool setClipNoteSet(TrackId t, int clipId, const std::string& name, NoteSpans spans);
   std::map<std::string, NoteSpans> clipNoteSets(TrackId t, int clipId) const;
+  std::vector<std::string> clipNoteSetNames(TrackId t, int clipId) const;   // in the user's order (new names go last)
+  // Renames a selection (false when `from` is unknown, `to` is empty or already taken); it keeps its place. moveClipNoteSet puts a name at a 0-based position (clamped).
+  bool renameClipNoteSet(TrackId t, int clipId, const std::string& from, const std::string& to);
+  bool moveClipNoteSet(TrackId t, int clipId, const std::string& name, std::size_t position);
   bool processClip(TrackId t, int clipId, const std::string& tag, const std::function<bool(AudioBuffer&, double sampleRate, std::string*)>& fn, std::string* error = nullptr, bool followLength = false);
   // followLength: the clip takes the length of what `fn` returns (time-stretch); otherwise it keeps its length.
 

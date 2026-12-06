@@ -748,7 +748,10 @@ bool Session::processClip(TrackId id, int clipId, const std::string& tag, const 
     for (auto& sp : kv.second) { sp.first -= from; sp.second -= from; }
     kv.second.erase(std::remove_if(kv.second.begin(), kv.second.end(), [](const auto& sp) { return sp.second <= 0; }), kv.second.end());
   }
-  for (auto it = n.noteSets.begin(); it != n.noteSets.end();) it = it->second.empty() ? n.noteSets.erase(it) : std::next(it);
+  for (auto it = n.noteSets.begin(); it != n.noteSets.end();) {
+    if (it->second.empty()) { n.noteSetOrder.erase(std::remove(n.noteSetOrder.begin(), n.noteSetOrder.end(), it->first), n.noteSetOrder.end()); it = n.noteSets.erase(it); }
+    else ++it;
+  }
   n.offset = 0;
   n.length = followLength ? got : std::min(n.length, got);
   n.fadeIn = std::min(n.fadeIn, n.length / 2); n.fadeOut = std::min(n.fadeOut, n.length / 2);
@@ -762,7 +765,8 @@ bool Session::setClipNoteSet(TrackId id, int clipId, const std::string& name, No
   if (!t || name.empty()) return false;
   auto list = t->source->playlist();
   for (auto& c : list) if (c.id == clipId) {
-    if (spans.empty()) c.noteSets.erase(name); else c.noteSets[name] = std::move(spans);
+    if (spans.empty()) { c.noteSets.erase(name); c.noteSetOrder.erase(std::remove(c.noteSetOrder.begin(), c.noteSetOrder.end(), name), c.noteSetOrder.end()); }
+    else { if (!c.noteSets.count(name)) c.noteSetOrder.push_back(name); c.noteSets[name] = std::move(spans); }
     t->source->setPlaylist(std::move(list));
     return true;
   }
@@ -773,6 +777,43 @@ std::map<std::string, Session::NoteSpans> Session::clipNoteSets(TrackId id, int 
   const Track* t = const_cast<Session*>(this)->track(id);
   if (t) for (const auto& c : t->source->playlist()) if (c.id == clipId) return c.noteSets;
   return {};
+}
+
+std::vector<std::string> Session::clipNoteSetNames(TrackId id, int clipId) const {
+  const Track* t = const_cast<Session*>(this)->track(id);
+  if (t) for (const auto& c : t->source->playlist()) if (c.id == clipId) return c.noteSetOrder;
+  return {};
+}
+
+bool Session::renameClipNoteSet(TrackId id, int clipId, const std::string& from, const std::string& to) {
+  Track* t = track(id);
+  if (!t || to.empty() || from == to) return false;
+  auto list = t->source->playlist();
+  for (auto& c : list) if (c.id == clipId) {
+    auto it = c.noteSets.find(from);
+    if (it == c.noteSets.end() || c.noteSets.count(to)) return false;
+    c.noteSets[to] = std::move(it->second);
+    c.noteSets.erase(from);
+    for (auto& n : c.noteSetOrder) if (n == from) n = to;
+    t->source->setPlaylist(std::move(list));
+    return true;
+  }
+  return false;
+}
+
+bool Session::moveClipNoteSet(TrackId id, int clipId, const std::string& name, std::size_t position) {
+  Track* t = track(id);
+  if (!t) return false;
+  auto list = t->source->playlist();
+  for (auto& c : list) if (c.id == clipId) {
+    auto it = std::find(c.noteSetOrder.begin(), c.noteSetOrder.end(), name);
+    if (it == c.noteSetOrder.end()) return false;
+    c.noteSetOrder.erase(it);
+    c.noteSetOrder.insert(c.noteSetOrder.begin() + static_cast<std::ptrdiff_t>(std::min(position, c.noteSetOrder.size())), name);
+    t->source->setPlaylist(std::move(list));
+    return true;
+  }
+  return false;
 }
 
 int Session::consolidate(TrackId id, std::int64_t a, std::int64_t b, std::string* error) {
@@ -992,7 +1033,10 @@ bool Session::save(const std::string& path, std::string* error) {
     };
     for (auto& c : t.source->playlist()) {
       writeClip("clip", "", c);
-      for (const auto& [nm, spans] : c.noteSets) {   // Pitch Editor selections of the clip just written
+      for (const auto& nm : c.noteSetOrder) {   // Pitch Editor selections of the clip just written, in the user's order
+        const auto sit = c.noteSets.find(nm);
+        if (sit == c.noteSets.end()) continue;
+        const auto& spans = sit->second;
         o << "noteset name=" << enc(nm) << " spans=";
         for (std::size_t i = 0; i < spans.size(); ++i) o << (i ? "," : "") << spans[i].first << ":" << spans[i].second;
         o << "\n";

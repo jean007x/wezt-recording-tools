@@ -233,6 +233,17 @@ void testSessionVcaAndSave() {
   CHECK(s.setClipNoteSet(a, noteClip, "cho rus=1", {{100, 5000}, {9000, 12000}}) && s.setClipNoteSet(a, noteClip, "low", {{0, 50}}));
   CHECK(!s.setClipNoteSet(a, noteClip, "", {{0, 1}}) && !s.setClipNoteSet(a, 9999, "x", {{0, 1}}));
   CHECK(s.setClipNoteSet(a, noteClip, "low", {}) && s.clipNoteSets(a, noteClip).size() == 1);   // an empty list removes the name
+  CHECK(s.setClipNoteSet(a, noteClip, "zeta", {{1, 2}}) && s.setClipNoteSet(a, noteClip, "alpha", {{3, 4}}));
+  {  // the user's order, not alphabetical: new names go last; rename keeps the place; move re-orders
+    const std::vector<std::string> want = {"cho rus=1", "zeta", "alpha"};
+    CHECK(s.clipNoteSetNames(a, noteClip) == want);
+    CHECK(s.renameClipNoteSet(a, noteClip, "zeta", "beta") && s.clipNoteSetNames(a, noteClip)[1] == "beta" && s.clipNoteSets(a, noteClip).count("zeta") == 0 && s.clipNoteSets(a, noteClip).at("beta")[0].first == 1);
+    CHECK(!s.renameClipNoteSet(a, noteClip, "beta", "alpha") && !s.renameClipNoteSet(a, noteClip, "nope", "x") && !s.renameClipNoteSet(a, noteClip, "beta", "") && !s.renameClipNoteSet(a, noteClip, "beta", "beta"));
+    CHECK(s.moveClipNoteSet(a, noteClip, "alpha", 0) && s.clipNoteSetNames(a, noteClip)[0] == "alpha");
+    CHECK(s.moveClipNoteSet(a, noteClip, "alpha", 99) && s.clipNoteSetNames(a, noteClip).back() == "alpha");   // clamped to the end
+    CHECK(!s.moveClipNoteSet(a, noteClip, "nope", 0));
+    CHECK(s.moveClipNoteSet(a, noteClip, "alpha", 1) && s.setClipNoteSet(a, noteClip, "beta", {}) && s.clipNoteSetNames(a, noteClip).size() == 2);   // removing a name drops it from the order
+  }
   CHECK(s.save((dir / "t.wezt").string()));
   std::string err;
   auto l = Session::load((dir / "t.wezt").string(), {}, &err);
@@ -249,7 +260,8 @@ void testSessionVcaAndSave() {
     const auto pl = l->track(ids[0])->source->playlist();
     CHECK(pl.size() == 1 && pl[0].name == "snare take" && pl[0].muted && pl[0].gainEnv.points().size() == 2);
     const auto sets = l->clipNoteSets(ids[0], pl[0].id);   // Pitch Editor selections come back with the clip, name and spans exact
-    CHECK(sets.size() == 1 && sets.count("cho rus=1") == 1 && sets.at("cho rus=1").size() == 2 && sets.at("cho rus=1")[1].first == 9000 && sets.at("cho rus=1")[1].second == 12000);
+    CHECK(l->clipNoteSetNames(ids[0], pl[0].id) == (std::vector<std::string>{"cho rus=1", "alpha"}));   // the order comes back, not sorted by name
+    CHECK(sets.size() == 2 && sets.count("cho rus=1") == 1 && sets.at("cho rus=1").size() == 2 && sets.at("cho rus=1")[1].first == 9000 && sets.at("cho rus=1")[1].second == 12000);
   }
   fs::remove_all(dir);
 }

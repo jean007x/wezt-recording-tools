@@ -289,7 +289,7 @@ Outcome Producer::analyzePitchNotes(const std::string& trackName, int clipNumber
   }
   {
     std::string have;
-    for (const auto& kv : s_.clipNoteSets(t, pitchClip_)) have += (have.empty() ? "" : ", ") + std::string("\"") + kv.first + "\"";
+    for (const auto& nm : s_.clipNoteSetNames(t, pitchClip_)) have += (have.empty() ? "" : ", ") + std::string("\"") + nm + "\"";
     if (!have.empty()) o << "Saved selections on this clip (usable as selection in edit_pitch_notes): " << have << "\n";
   }
   return {true, o.str()};
@@ -324,7 +324,7 @@ bool Producer::pickPitchNotes(const PitchEdit& e, const std::vector<music::Pitch
         const auto it = sets.find(e.selection);
         if (it == sets.end()) {
           std::string have;
-          for (const auto& kv : sets) have += (have.empty() ? "" : ", ") + std::string("\"") + kv.first + "\"";
+          for (const auto& nm : s_.clipNoteSetNames(t, pitchClip_)) have += (have.empty() ? "" : ", ") + std::string("\"") + nm + "\"";
           error = "This clip has no saved selection called \"" + e.selection + "\"." + (have.empty() ? " It has none yet." : " It has: " + have + ".");
           return false;
         }
@@ -357,6 +357,23 @@ Outcome Producer::savePitchSelection(const std::string& trackName, const std::st
   const bool existed = s_.clipNoteSets(t, pitchClip_).count(name) > 0;
   if (!s_.setClipNoteSet(t, pitchClip_, name, music::spansOfNotes(pitchNotes_, targets, static_cast<std::int64_t>(pitchOffset_)))) return {false, "Could not save the selection."};
   return {true, std::string(existed ? "Replaced" : "Saved") + " the selection \"" + name + "\": " + std::to_string(targets.size()) + " of " + std::to_string(pitchNotes_.size()) + " notes. It is in the Pitch Editor and the project file, and edit_pitch_notes can use it as selection."};
+}
+
+Outcome Producer::organizePitchSelection(const std::string& trackName, const std::string& name, const std::string& newName, int position) {
+  const TrackId t = trackByName(trackName);
+  if (t < 0) return {false, "I could not find a track called \"" + trackName + "\"."};
+  if (pitchNotes_.empty() || pitchTrack_ != t) return {false, "Analyze this track's clip first (analyze_pitch_notes), then arrange its selections."};
+  if (newName.empty() && position < 1) return {false, "Give new_name to rename the selection, position (1 is first) to move it, or both."};
+  if (!s_.clipNoteSets(t, pitchClip_).count(name)) return {false, "This clip has no saved selection called \"" + name + "\"."};
+  std::string cur = name;
+  if (!newName.empty() && newName != name) {
+    if (!s_.renameClipNoteSet(t, pitchClip_, name, newName)) return {false, "Could not rename: \"" + newName + "\" is already a selection of this clip."};
+    cur = newName;
+  }
+  if (position >= 1) s_.moveClipNoteSet(t, pitchClip_, cur, static_cast<std::size_t>(position - 1));
+  std::string order;
+  for (const auto& nm : s_.clipNoteSetNames(t, pitchClip_)) order += (order.empty() ? "" : ", ") + std::string("\"") + nm + "\"";
+  return {true, "Done. The selections of this clip, in order: " + order + "."};
 }
 
 Outcome Producer::editPitchNotes(const std::string& trackName, const std::vector<PitchEdit>& edits, const std::string& snapKey, double snapStrength, bool snapSemitones, const std::string& editsCsv, bool preview) {
@@ -403,7 +420,10 @@ Outcome Producer::editPitchNotes(const std::string& trackName, const std::vector
   int changed = 0;
   for (const auto& n : notes) if (music::isNoteEdited(n)) ++changed;
   if (changed == 0) return {false, "Nothing to change: give at least one edit or a snap."};
-  if (preview) return {true, "Preview only; nothing was changed. This is the edit list that would be applied (" + std::to_string(changed) + " edited note(s))." + warnText + "\n" + music::pitchEditsToCsv(notes, rate)};
+  std::vector<std::pair<std::string, std::vector<music::NoteSpan>>> ordered;
+  { const auto sets = s_.clipNoteSets(t, pitchClip_); for (const auto& nm : s_.clipNoteSetNames(t, pitchClip_)) if (sets.count(nm)) ordered.emplace_back(nm, sets.at(nm)); }
+  const auto labels = music::selectionLabels(notes, ordered, static_cast<std::int64_t>(pitchOffset_));
+  if (preview) return {true, "Preview only; nothing was changed. This is the edit list that would be applied (" + std::to_string(changed) + " edited note(s))." + warnText + "\n" + music::pitchEditsToCsv(notes, rate, false, &labels)};
   std::string err;
   if (!s_.processClip(t, pitchClip_, "pitch", [&](AudioBuffer& b, double sr, std::string*) { b = music::applyPitchNotes(b, sr, notes); return true; }, &err)) return {false, "Could not edit: " + err};
   pitchNotes_.clear();                                            // the clip is new audio now: analyze again for further edits

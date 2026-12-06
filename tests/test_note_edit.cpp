@@ -236,6 +236,21 @@ int main() {
     CHECK(hit.size() == 2 && hit[0] == 1 && hit[1] == 2);
     CHECK(notesInSpans(n, {}, 0).empty());
   }
+  {  // selection column
+    std::vector<PitchNote> n(3);
+    n[0].start = 0; n[0].end = 1000; n[1].start = 1000; n[1].end = 2000; n[2].start = 2000; n[2].end = 3000;
+    n[0].midi = n[1].midi = n[2].midi = 60; n[0].hz = n[1].hz = n[2].hz = 261.63;
+    const std::vector<std::pair<std::string, std::vector<NoteSpan>>> sets = {{"chorus, \"big\"", {{0, 2000}}}, {"high", {{1000, 3000}}}};
+    const auto lab = selectionLabels(n, sets);
+    CHECK(lab.size() == 3 && lab[0] == "chorus   big " && lab[1] == "chorus   big |high" && lab[2] == "high");   // commas and quotes cleaned, order kept
+    const std::string csv = pitchEditsToCsv(n, SR, false, &lab);
+    CHECK(csv.find(",edited,selection\n") != std::string::npos);
+    CHECK(csv.find("1.000,no,chorus   big \n") != std::string::npos && csv.find(",high\n") != std::string::npos);
+    std::vector<PitchNote> back(3); std::string e; std::vector<std::string> w;
+    CHECK(pitchEditsFromCsv(csv, SR, back, &e, &w));                         // the extra column does not disturb the import
+    CHECK(pitchEditsToCsv(n, SR).find("1.000,no,\n") != std::string::npos);     // without labels the column is empty
+    CHECK(selectionLabels(n, {}).size() == 3 && selectionLabels(n, {})[0].empty());
+  }
   if (g_fail == 0) std::puts("note edit tests passed");
   return g_fail ? 1 : 0;
 }

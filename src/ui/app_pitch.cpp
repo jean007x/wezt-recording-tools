@@ -191,8 +191,29 @@ bool App::pitchDeleteSelection(const std::string& name) {
 
 std::vector<std::string> App::pitchSavedSelections() const {
   std::vector<std::string> r;
-  for (const auto& kv : session_->clipNoteSets(pitchClipTrack_, pitchClipId_)) r.push_back(kv.first);
-  return r;
+  return session_->clipNoteSetNames(pitchClipTrack_, pitchClipId_);
+}
+
+bool App::pitchRenameSelection(const std::string& from, const std::string& to) {
+  if (!session_->renameClipNoteSet(pitchClipTrack_, pitchClipId_, from, to)) { setStatus(to.empty() ? "Give the selection a new name" : "Could not rename: \"" + to + "\" is taken or the selection is gone"); return false; }
+  setStatus("Renamed to \"" + to + "\"");
+  return true;
+}
+
+bool App::pitchMoveSelection(const std::string& name, int step) {
+  const auto names = session_->clipNoteSetNames(pitchClipTrack_, pitchClipId_);
+  const auto it = std::find(names.begin(), names.end(), name);
+  if (it == names.end()) return false;
+  const long pos = static_cast<long>(it - names.begin()) + step;
+  if (pos < 0 || pos >= static_cast<long>(names.size())) return false;
+  return session_->moveClipNoteSet(pitchClipTrack_, pitchClipId_, name, static_cast<std::size_t>(pos));
+}
+
+std::vector<std::string> App::pitchSelectionLabels() const {
+  const auto sets = session_->clipNoteSets(pitchClipTrack_, pitchClipId_);
+  std::vector<std::pair<std::string, std::vector<music::NoteSpan>>> ordered;
+  for (const auto& nm : session_->clipNoteSetNames(pitchClipTrack_, pitchClipId_)) if (sets.count(nm)) ordered.emplace_back(nm, sets.at(nm));
+  return music::selectionLabels(pitchNotes_, ordered, pitchOffsetFrames_);
 }
 
 std::set<int> App::pitchSavedNotes(const std::string& name) const {
@@ -346,8 +367,9 @@ bool App::pitchEditorApply() {
 bool App::pitchEditorExportCsv(const std::string& path, bool onlyEdited) {
   if (pitchNotes_.empty()) { setStatus("Analyze a clip first"); return false; }
   if (path.empty()) { setStatus("Give a file name for the edit list"); return false; }
+  const auto labels = pitchSelectionLabels();
   std::ofstream f(path, std::ios::binary | std::ios::trunc);
-  if (!f || !(f << music::pitchEditsToCsv(pitchNotes_, session_->sampleRate(), onlyEdited)).flush()) { setStatus("Could not write " + path); return false; }
+  if (!f || !(f << music::pitchEditsToCsv(pitchNotes_, session_->sampleRate(), onlyEdited, &labels)).flush()) { setStatus("Could not write " + path); return false; }
   setStatus("Wrote the edit list to " + path);
   return true;
 }
@@ -427,7 +449,16 @@ void App::drawPitchEditor() {
       const auto inSet = pitchSavedNotes(n);
       if (ImGui::SmallButton((n + " (" + std::to_string(inSet.size()) + ")").c_str())) pitchRecallSelection(n, ImGui::GetIO().KeyShift);
       if (ImGui::IsItemHovered()) pitchHover_ = inSet;
-      ImGui::SetItemTooltip("Select these notes (hold Shift to add to the current selection); they are outlined in the note view while you point here");
+      if (ImGui::BeginPopupContextItem("##selmenu")) {   // right-click: rename and reorder
+        static std::string renameTo;
+        ImGui::TextDisabled("%s", n.c_str());
+        ImGui::SetNextItemWidth(style::px(140.f)); ImGui::InputText("new name", &renameTo);
+        if (ImGui::Button("Rename") && pitchRenameSelection(n, renameTo)) { renameTo.clear(); ImGui::CloseCurrentPopup(); }
+        if (ImGui::Button("Move earlier")) pitchMoveSelection(n, -1);
+        ImGui::SameLine(); if (ImGui::Button("Move later")) pitchMoveSelection(n, 1);
+        ImGui::EndPopup();
+      }
+      ImGui::SetItemTooltip("Select these notes (hold Shift to add to the current selection); they are outlined in the note view while you point here. Right-click to rename or reorder.");
       ImGui::SameLine(); if (ImGui::SmallButton("x")) drop = n;
       ImGui::SameLine();
       ImGui::PopID();

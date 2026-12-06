@@ -60,6 +60,8 @@ class Producer {
   Outcome analyzePitchNotes(const std::string& track, int clip = 1);
   // Names a group of the analyzed notes (picked with the same selectors as an edit; the edit fields are ignored) on the clip, or removes the name. The Pitch Editor sees it too.
   Outcome savePitchSelection(const std::string& track, const std::string& name, const PitchEdit& pick, bool remove = false);
+  // Renames a saved selection and/or moves it to a 1-based position among the clip's selections.
+  Outcome organizePitchSelection(const std::string& track, const std::string& name, const std::string& newName, int position = 0);
   Outcome editPitchNotes(const std::string& track, const std::vector<PitchEdit>& edits, const std::string& snapKey = {}, double snapStrength = 1.0, bool snapSemitones = false, const std::string& editsCsv = {}, bool preview = false);
   // Timeline interchange. Export writes `outFile` (a full path chosen by the caller): OTIO holds every track, EDL one track (by name).
   // Import adds new tracks from the file; media is looked up by path, then by name in the work folder.

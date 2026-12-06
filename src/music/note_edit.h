@@ -16,6 +16,8 @@
 
 namespace wezt::music {
 
+using NoteSpan = std::pair<std::int64_t, std::int64_t>;   // first and last frame of a note (see spansOfNotes)
+
 struct PitchNote {
   std::size_t start = 0, end = 0;   // frames in the recording, [start, end)
   double midi = 0;                  // detected pitch (fractional MIDI note number; 69 = A4 = 440 Hz)
@@ -51,7 +53,10 @@ AudioBuffer applyPitchNotes(const AudioBuffer& audio, double sampleRate, const s
 
 // The edit list as CSV text, one row per note (times in seconds from the clip start): detected note and Hz, the pitch shift, the target
 // note name, straighten, level in dB, move in ms, length ratio and whether the note is edited at all. onlyEdited leaves out untouched notes.
-std::string pitchEditsToCsv(const std::vector<PitchNote>& notes, double sampleRate, bool onlyEdited = false);
+// `selections` (optional, one text per note, see selectionLabels) fills the last column, "selection": the saved selections the note belongs to.
+std::string pitchEditsToCsv(const std::vector<PitchNote>& notes, double sampleRate, bool onlyEdited = false, const std::vector<std::string>* selections = nullptr);
+// For each note, the names of the saved selections (in the given order) whose spans hold it, joined with "|". Names are cleaned for CSV (commas, quotes and line breaks become spaces).
+std::vector<std::string> selectionLabels(const std::vector<PitchNote>& notes, const std::vector<std::pair<std::string, std::vector<NoteSpan>>>& sets, std::int64_t shiftFrames = 0);
 
 // Reads an edit list written by pitchEditsToCsv back onto already analyzed notes (matched by the note number in the first column). Takes shift,
 // straighten, level, move and length; rows missing from the file leave their note alone. Returns false with a message when the text is not an
@@ -66,7 +71,6 @@ std::vector<std::size_t> notesInTimeRange(const std::vector<PitchNote>& notes, d
 std::vector<std::size_t> notesInPitchRange(const std::vector<PitchNote>& notes, double loMidi, double hiMidi);
 // Saved selections as time spans, so they survive a new analysis, a split or a join. spans(...) gives the first and last frame of the chosen notes
 // (their detected place, plus `shiftFrames`); notesInSpans picks every note whose middle, plus `shiftFrames`, lies inside any span. Pass the clip offset to both.
-using NoteSpan = std::pair<std::int64_t, std::int64_t>;
 std::vector<NoteSpan> spansOfNotes(const std::vector<PitchNote>& notes, const std::vector<std::size_t>& chosen, std::int64_t shiftFrames = 0);
 std::vector<std::size_t> notesInSpans(const std::vector<PitchNote>& notes, const std::vector<NoteSpan>& spans, std::int64_t shiftFrames = 0);
 // True when the note carries any edit (pitch shift, straighten, level, move or length).

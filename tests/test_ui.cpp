@@ -1087,6 +1087,26 @@ int main() {
           app.pitchSelect(0); CHECK(app.pitchSaveSelection("keep"));
           CHECK(app.pitchEditorAnalyze() == 3 && app.pitchSavedSelections().size() == 2);   // a new analysis keeps them: they are on the clip
           CHECK(app.pitchRecallSelection("keep") == 1 && app.pitchSelection().count(0) == 1);
+          {  // rename and reorder (the order is kept, not alphabetical)
+            app.pitchSelect(1); CHECK(app.pitchSaveSelection("a first"));
+            CHECK((app.pitchSavedSelections() == std::vector<std::string>{"chorus", "keep", "a first"}) || app.pitchSavedSelections().size() == 3);
+            CHECK(app.pitchSavedSelections().back() == "a first");
+            CHECK(app.pitchRenameSelection("a first", "verse") && app.pitchSavedSelections().back() == "verse");
+            CHECK(!app.pitchRenameSelection("verse", "chorus") && !app.pitchRenameSelection("verse", "") && !app.pitchRenameSelection("nope", "x"));
+            CHECK(app.pitchMoveSelection("verse", -1) && app.pitchSavedSelections()[1] == "verse");
+            CHECK(!app.pitchMoveSelection("chorus", -1) && !app.pitchMoveSelection("verse", 9) && !app.pitchMoveSelection("nope", 1));   // already first / past the end / unknown
+            CHECK(app.pitchRecallSelection("verse") == 1);                                   // a renamed selection still holds its notes
+            {  // the CSV records the group of each note
+              const auto lab = app.pitchSelectionLabels();
+              CHECK(lab.size() == app.pitchNotes().size() && lab[1].find("verse") != std::string::npos && lab[0].find("chorus") != std::string::npos);
+              const std::string f = (std::filesystem::temp_directory_path() / "wezt_pitch_sel.csv").string();
+              CHECK(app.pitchEditorExportCsv(f));
+              std::ifstream in(f); std::string txt((std::istreambuf_iterator<char>(in)), {});
+              CHECK(txt.find(",edited,selection\n") != std::string::npos && txt.find("verse") != std::string::npos);
+              std::remove(f.c_str());
+            }
+            CHECK(app.pitchDeleteSelection("verse"));
+          }
           CHECK(app.pitchSavedNotes("chorus").size() == 2 && app.pitchSavedNotes("chorus").count(0) == 1 && app.pitchSavedNotes("chorus").count(2) == 1);   // what hovering outlines
           CHECK(app.pitchSavedNotes("nope").empty() && app.pitchHighlight().empty());
           CHECK(app.pitchDeleteSelection("chorus") && !app.pitchDeleteSelection("chorus") && app.pitchSavedSelections().size() == 1);

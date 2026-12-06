@@ -116,6 +116,20 @@ int main() {
         t = call(s, "save_pitch_selection", "{\"track\":\"Melody\",\"name\":\"high notes\",\"delete\":true}", &err); CHECK(!err && t.find("Removed") != std::string::npos);
         call(s, "save_pitch_selection", "{\"track\":\"Melody\",\"name\":\"high notes\",\"delete\":true}", &err); CHECK(err);   // already gone
       }
+      {  // rename and reorder through Claude's tool; the preview CSV shows each note's selections
+        call(s, "analyze_pitch_notes", "{\"track\":\"Melody\"}", &err);
+        call(s, "save_pitch_selection", "{\"track\":\"Melody\",\"name\":\"zz\",\"notes\":[1]}", &err); CHECK(!err);
+        call(s, "save_pitch_selection", "{\"track\":\"Melody\",\"name\":\"aa\",\"notes\":[2]}", &err); CHECK(!err);
+        t = call(s, "organize_pitch_selection", "{\"track\":\"Melody\",\"name\":\"aa\",\"new_name\":\"bb\",\"position\":1}", &err);
+        CHECK(!err && t.find("\"bb\", \"zz\"") != std::string::npos);                    // renamed and moved first
+        t = call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"semitones\":1,\"notes\":[1,2]}],\"preview\":true}", &err);
+        CHECK(!err && t.find(",selection\n") != std::string::npos && t.find(",zz\n") != std::string::npos && t.find(",bb\n") != std::string::npos);
+        call(s, "organize_pitch_selection", "{\"track\":\"Melody\",\"name\":\"bb\",\"new_name\":\"zz\"}", &err); CHECK(err);   // taken
+        call(s, "organize_pitch_selection", "{\"track\":\"Melody\",\"name\":\"nope\",\"position\":1}", &err); CHECK(err);
+        call(s, "organize_pitch_selection", "{\"track\":\"Melody\",\"name\":\"bb\"}", &err); CHECK(err);                          // nothing to do
+        call(s, "save_pitch_selection", "{\"track\":\"Melody\",\"name\":\"zz\",\"delete\":true}", &err);
+        call(s, "save_pitch_selection", "{\"track\":\"Melody\",\"name\":\"bb\",\"delete\":true}", &err);
+      }
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"selection\":\"nothing\",\"semitones\":1}],\"preview\":true}", &err); CHECK(err);   // no such selection
       {  // a selection saved on the clip (as the editor does) picks its notes
         const auto tid = s.session().trackIds();
