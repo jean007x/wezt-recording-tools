@@ -293,8 +293,9 @@ Outcome Producer::editPitchNotes(const std::string& trackName, const std::vector
   if (t < 0) return {false, "I could not find a track called \"" + trackName + "\"."};
   if (pitchNotes_.empty() || pitchTrack_ != t) return {false, "Analyze this track's clip first (analyze_pitch_notes), then edit its notes."};
   session::Track* tr = s_.track(t);
+  const auto playlist = tr->source->playlist();   // a copy: keep it alive while the clip is used
   const session::Clip* clip = nullptr;
-  for (const auto& c : tr->source->playlist()) if (c.id == pitchClip_) clip = &c;
+  for (const auto& c : playlist) if (c.id == pitchClip_) clip = &c;
   if (!clip || !clip->audio || static_cast<std::size_t>(clip->length) != pitchFrames_ || static_cast<std::size_t>(clip->offset) != pitchOffset_)
     return {false, "The clip changed since it was analyzed. Analyze it again."};
   auto notes = pitchNotes_;

@@ -31,6 +31,7 @@ A grey outline in the view marks where an edited note was.
 
 ## 5. Listen, then apply
 - **Preview** plays the edited clip (as mono) on a temporary track. Nothing is changed. Press again to stop.
+- **Export edit list** saves a CSV with one row per note: start and end (seconds from the clip start), detected note and Hz, pitch shift, target note, straighten, level in dB, move in ms, length ratio, and whether the note is edited. *Export edited notes only* leaves out untouched notes. The edit list is a record to read; there is no import.
 - **Apply** writes a new audio file and puts it in the clip's place. The original file stays. Apply is one undo step in the project (Edit > Undo).
 
 ## Limits to know

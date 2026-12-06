@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 #include "music/audio_to_midi.h"
 #include "music/psola.h"
@@ -237,6 +238,29 @@ AudioBuffer applyPitchNotes(const AudioBuffer& audio, double sr, const std::vect
         dst[p.dest + i] += y[i] * p.gain * w;
       }
     }
+  }
+  return out;
+}
+
+namespace {
+std::string noteName(double midi) {
+  static const char* names[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+  const int m = static_cast<int>(std::lround(midi));
+  return std::string(names[((m % 12) + 12) % 12]) + std::to_string(m / 12 - 1);
+}
+}  // namespace
+
+std::string pitchEditsToCsv(const std::vector<PitchNote>& notes, double sampleRate, bool onlyEdited) {
+  std::string out = "note,start_s,end_s,detected_note,detected_hz,shift_semitones,target_note,straighten,gain_db,move_ms,length_ratio,edited\n";
+  const double sr = sampleRate > 0 ? sampleRate : 1.0;
+  for (std::size_t i = 0; i < notes.size(); ++i) {
+    const PitchNote& n = notes[i];
+    const bool edited = std::fabs(n.shift) >= 0.005 || n.straighten > 0 || std::fabs(n.gainDb) >= 0.005 || n.moveFrames != 0 || std::fabs(n.lengthRatio - 1.0) > 1e-3;
+    if (onlyEdited && !edited) continue;
+    char b[256];
+    std::snprintf(b, sizeof b, "%zu,%.4f,%.4f,%s,%.2f,%.2f,%s,%.2f,%.2f,%.1f,%.3f,%s\n", i + 1, n.start / sr, n.end / sr, noteName(n.midi).c_str(), n.hz,
+                  n.shift, noteName(n.midi + n.shift).c_str(), n.straighten, n.gainDb, n.moveFrames * 1000.0 / sr, n.lengthRatio, edited ? "yes" : "no");
+    out += b;
   }
   return out;
 }

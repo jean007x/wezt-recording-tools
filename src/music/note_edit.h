@@ -6,6 +6,7 @@
 // Limits: one voice at a time (no chords), shifts of about +-7 semitones sound natural, and a note moved onto another one simply plays over it; the gap a moved or stretched note leaves is silent.
 // This is not ARA (a proprietary host interface) and it does not match Melodyne's polyphonic or per-partial editing.
 #include <cstddef>
+#include <string>
 #include <vector>
 
 #include "engine/audio_buffer.h"
@@ -45,5 +46,9 @@ void snapPitchNotesChromatic(std::vector<PitchNote>& notes, double strength = 1.
 // The recording with every edited note re-pitched; untouched notes and everything between notes are left exactly as they were. Same length
 // and channel count. `notes` must come from detectPitchNotes on this recording (their positions are used as given).
 AudioBuffer applyPitchNotes(const AudioBuffer& audio, double sampleRate, const std::vector<PitchNote>& notes);
+
+// The edit list as CSV text, one row per note (times in seconds from the clip start): detected note and Hz, the pitch shift, the target
+// note name, straighten, level in dB, move in ms, length ratio and whether the note is edited at all. onlyEdited leaves out untouched notes.
+std::string pitchEditsToCsv(const std::vector<PitchNote>& notes, double sampleRate, bool onlyEdited = false);
 
 }  // namespace wezt::music

@@ -1019,6 +1019,22 @@ int main() {
     CHECK(std::fabs(app.pitchNotes()[1].midi - 60.0) < 0.3 && std::fabs(app.pitchNotes()[2].midi - 66.0) < 0.35);
     app.pitchEditorReset();
     CHECK(!app.pitchEditorApply());
+    {  // edit-list CSV
+      const std::string csv = (std::filesystem::temp_directory_path() / "wezt_pitch_edits.csv").string();
+      std::remove(csv.c_str());
+      CHECK(app.pitchEditorAnalyze() == 3);
+      app.pitchNotes()[1].shift = 2;
+      CHECK(!app.pitchEditorExportCsv(""));
+      CHECK(app.pitchEditorExportCsv(csv));
+      std::ifstream in(csv); std::string all((std::istreambuf_iterator<char>(in)), {});
+      CHECK(all.find("note,start_s") == 0 && std::count(all.begin(), all.end(), '\n') == 4);
+      CHECK(app.pitchEditorExportCsv(csv, true));
+      std::ifstream in2(csv); std::string some((std::istreambuf_iterator<char>(in2)), {});
+      CHECK(std::count(some.begin(), some.end(), '\n') == 2 && some.find(",yes") != std::string::npos);
+      CHECK(!app.pitchEditorExportCsv("/nonexistent_dir_x/e.csv"));
+      std::remove(csv.c_str());
+      app.pitchEditorReset();
+    }
     app.openExtension("pitch", false);
   }
   {  // Interchange: OTIO and EDL export, then import into the same project; media found by name; missing media stays as an offline clip

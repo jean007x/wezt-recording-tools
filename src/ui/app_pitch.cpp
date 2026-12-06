@@ -1,8 +1,10 @@
 // Pitch Editor: note-level pitch editing of one monophonic clip (see music/note_edit.h).
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 
 #include <imgui.h>
+#include <misc/cpp/imgui_stdlib.h>
 
 #include "ui/app.h"
 #include "ui/style.h"
@@ -254,6 +256,15 @@ bool App::pitchEditorApply() {
   return true;
 }
 
+bool App::pitchEditorExportCsv(const std::string& path, bool onlyEdited) {
+  if (pitchNotes_.empty()) { setStatus("Analyze a clip first"); return false; }
+  if (path.empty()) { setStatus("Give a file name for the edit list"); return false; }
+  std::ofstream f(path, std::ios::binary | std::ios::trunc);
+  if (!f || !(f << music::pitchEditsToCsv(pitchNotes_, session_->sampleRate(), onlyEdited)).flush()) { setStatus("Could not write " + path); return false; }
+  setStatus("Wrote the edit list to " + path);
+  return true;
+}
+
 void App::drawPitchEditor() {
   ImGui::TextWrapped("Edits single notes of a monophonic clip (one voice or instrument at a time): pitch, drift and vibrato, level, position in time and length. Select a clip, press Analyze, edit, then Apply. A new file is written; the original stays.");
   if (ImGui::Button("Analyze selected clip")) pitchEditorAnalyze();
@@ -287,6 +298,11 @@ void App::drawPitchEditor() {
   ImGui::SameLine(); if (ImGui::Button(stemPreviewing() == 96 ? "Stop preview" : "Preview")) previewPitchEdit(stemPreviewing() != 96);
   ImGui::SetItemTooltip("Plays the edited clip (as mono) on a temporary track; nothing is changed");
   ImGui::SameLine(); if (ImGui::Button("Apply")) pitchEditorApply();
+  ImGui::InputText("Edit list (CSV)", &pitchCsvPath_);
+  ImGui::BeginDisabled(pitchNotes_.empty() || pitchCsvPath_.empty());
+  if (ImGui::Button("Export edit list")) pitchEditorExportCsv(pitchCsvPath_);
+  ImGui::SameLine(); if (ImGui::Button("Export edited notes only")) pitchEditorExportCsv(pitchCsvPath_, true);
+  ImGui::EndDisabled();
   ImGui::EndDisabled();
   if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) pitchFocusFrame_ = ImGui::GetFrameCount();   // Ctrl+Z, Ctrl+Shift+Z and Delete act here while this window has focus
   if (pitchNotes_.empty()) { ImGui::TextDisabled("No notes yet."); return; }

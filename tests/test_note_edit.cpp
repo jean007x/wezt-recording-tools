@@ -160,6 +160,17 @@ int main() {
   bogus[1].start = 100000; bogus[1].end = 200000; bogus[1].shift = 1;                         // wholly outside
   auto rb = applyPitchNotes(st, SR, bogus);
   CHECK(rb.channels == 2 && rb.frames == 48000);
+  {  // edit-list CSV
+    std::vector<PitchNote> n(2);
+    n[0].start = 0; n[0].end = 24000; n[0].midi = 60.0; n[0].hz = 261.63;
+    n[1].start = 24000; n[1].end = 48000; n[1].midi = 62.0; n[1].hz = 293.66; n[1].shift = 2; n[1].gainDb = -3; n[1].moveFrames = 480;
+    const std::string all = pitchEditsToCsv(n, SR), some = pitchEditsToCsv(n, SR, true);
+    CHECK(all.find("note,start_s") == 0);
+    CHECK(all.find("1,0.0000,0.5000,C4,261.63,0.00,C4,0.00,0.00,0.0,1.000,no") != std::string::npos);
+    CHECK(all.find("2,0.5000,1.0000,D4,293.66,2.00,E4,0.00,-3.00,10.0,1.000,yes") != std::string::npos);
+    CHECK(some.find("C4,261") == std::string::npos && some.find("E4") != std::string::npos);
+    CHECK(pitchEditsToCsv({}, SR).find('\n') == pitchEditsToCsv({}, SR).size() - 1);   // header only
+  }
   if (g_fail == 0) std::puts("note edit tests passed");
   return g_fail ? 1 : 0;
 }
