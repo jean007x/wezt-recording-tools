@@ -16,7 +16,7 @@
 namespace wezt::ui {
 
 int App::pitchEditorAnalyze() {
-  pitchNotes_.clear(); pitchCsvWarnings_.clear();
+  pitchNotes_.clear(); pitchCsvWarnings_.clear(); pitchSaved_.clear();
   pitchClipTrack_ = selTrack_; pitchClipId_ = selClip_;
   session::Track* t = session_->track(selTrack_);
   if (!t || selClip_ < 0) { setStatus("Select an audio clip first"); return 0; }
@@ -164,6 +164,31 @@ int App::pitchSelectWhere(double fromS, double toS, const std::string& lo, const
   const int n = selectIdx(pitchMulti_, pitchSel_, hit, additive);
   setStatus(std::to_string(n) + " note(s) selected");
   return n;
+}
+
+bool App::pitchSaveSelection(const std::string& name) {
+  if (name.empty()) { setStatus("Give the selection a name"); return false; }
+  if (pitchMulti_.empty()) { setStatus("Select some notes first"); return false; }
+  pitchSaved_[name] = {pitchNotes_.size(), pitchMulti_};
+  setStatus("Saved " + std::to_string(pitchMulti_.size()) + " note(s) as \"" + name + "\"");
+  return true;
+}
+
+int App::pitchRecallSelection(const std::string& name, bool additive) {
+  auto it = pitchSaved_.find(name);
+  if (it == pitchSaved_.end()) { setStatus("No saved selection called \"" + name + "\""); return -1; }
+  if (it->second.first != pitchNotes_.size()) { setStatus("\"" + name + "\" is out of date: notes were split or joined since it was saved"); return -1; }
+  std::vector<std::size_t> idx;
+  for (int i : it->second.second) idx.push_back(static_cast<std::size_t>(i));
+  return selectIdx(pitchMulti_, pitchSel_, idx, additive);
+}
+
+bool App::pitchDeleteSelection(const std::string& name) { return pitchSaved_.erase(name) > 0; }
+
+std::vector<std::string> App::pitchSavedSelections() const {
+  std::vector<std::string> r;
+  for (const auto& kv : pitchSaved_) r.push_back(kv.first);
+  return r;
 }
 
 void App::pitchSelectAll() {
@@ -376,6 +401,22 @@ void App::drawPitchEditor() {
     ImGui::SameLine(); if (ImGui::Button("Select pitches")) pitchSelectPitchText(lo, hi, add);
     ImGui::SameLine(); if (ImGui::Button("Select matching")) pitchSelectWhere(fromS, toS > 0.f ? toS : 1e9, lo, hi, state, add);
     ImGui::SetItemTooltip("Notes that match the time range, the pitch range and the edit state all together (a \"to\" of 0 means the end of the clip)");
+  }
+  {  // named selections
+    static std::string name;
+    ImGui::SetNextItemWidth(style::px(120.f)); ImGui::InputText("selection name", &name);
+    ImGui::SameLine(); ImGui::BeginDisabled(pitchMulti_.empty() || name.empty()); if (ImGui::Button("Save selection")) pitchSaveSelection(name); ImGui::EndDisabled();
+    std::string drop;
+    for (const auto& n : pitchSavedSelections()) {
+      ImGui::PushID(n.c_str());
+      if (ImGui::SmallButton((n + " (" + std::to_string(pitchSaved_[n].second.size()) + ")").c_str())) pitchRecallSelection(n, ImGui::GetIO().KeyShift);
+      ImGui::SetItemTooltip("Select these notes (hold Shift to add to the current selection)");
+      ImGui::SameLine(); if (ImGui::SmallButton("x")) drop = n;
+      ImGui::SameLine();
+      ImGui::PopID();
+    }
+    if (!drop.empty()) pitchDeleteSelection(drop);
+    ImGui::NewLine();
   }
   ImGui::InputText("Edit list (CSV)", &pitchCsvPath_);
   ImGui::BeginDisabled(pitchNotes_.empty() || pitchCsvPath_.empty());
