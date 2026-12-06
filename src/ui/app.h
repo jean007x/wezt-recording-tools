@@ -226,6 +226,7 @@ class App {
   void pitchSelectBox(double frame0, double frame1, double midi0, double midi1, bool additive = false);
   int pitchSelectTimeRange(double fromS, double toS, bool additive = false);   // selects every note touching the range (seconds from the clip start); returns how many
   int pitchSelectPitchRange(double loMidi, double hiMidi, bool additive = false);   // selects by detected pitch (inclusive, rounded to a semitone)
+  int pitchSelectPitchText(const std::string& lowest, const std::string& highest, bool additive = false);   // the pitch fields: names or MIDI numbers, empty = open; -1 for bad text
   void pitchSelectAll();
   void pitchInvertSelection();
   bool pitchCopyEdits(std::size_t note);   // remembers pitch, straighten, level and length edits of one note

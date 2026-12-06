@@ -1050,6 +1050,11 @@ int main() {
         const std::size_t before = app.pitchSelection().size();
         CHECK(app.pitchSelectPitchRange(std::round(N[0].midi), std::round(N[0].midi), true) >= 1 && app.pitchSelection().size() >= before);   // add keeps the old ones
         CHECK(app.pitchSelectPitchRange(std::round(N[2].midi), std::round(N[2].midi) - 1) >= 1);                          // swapped ends still work
+        CHECK(app.pitchSelectPitchText("", "") == 3 && app.pitchSelection().size() == 3);                 // both ends open
+        CHECK(app.pitchSelectPitchText("G9", "") == 0 && app.pitchSelection().empty());
+        CHECK(app.pitchSelectPitchText("banana", "") == -1 && app.pitchSelectPitchText("", "C99") == -1);   // bad text: selection kept
+        const std::string top = std::to_string(static_cast<int>(std::round(N[2].midi)));
+        CHECK(app.pitchSelectPitchText(top, top) >= 1 && app.pitchSelection().count(2) == 1);
         app.pitchSelect(-1);
       }
       CHECK(!app.pitchEditorExportCsv("/nonexistent_dir_x/e.csv"));

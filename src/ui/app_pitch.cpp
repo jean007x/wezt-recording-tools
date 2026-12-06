@@ -134,6 +134,16 @@ int App::pitchSelectPitchRange(double lo, double hi, bool additive) {
   return selectIdx(pitchMulti_, pitchSel_, music::notesInPitchRange(pitchNotes_, lo, hi), additive);
 }
 
+int App::pitchSelectPitchText(const std::string& lo, const std::string& hi, bool additive) {
+  const double inf = 1e18;
+  double a = -inf, b = inf;
+  if (!lo.empty() && !music::parseNoteName(lo, a)) { setStatus("\"" + lo + "\" is not a note: use a name like C5 or Bb3, or a MIDI number"); return -1; }
+  if (!hi.empty() && !music::parseNoteName(hi, b)) { setStatus("\"" + hi + "\" is not a note: use a name like C5 or Bb3, or a MIDI number"); return -1; }
+  const int n = pitchSelectPitchRange(a, b, additive);
+  setStatus(std::to_string(n) + " note(s) selected");
+  return n;
+}
+
 void App::pitchSelectAll() {
   pitchMulti_.clear();
   for (std::size_t i = 0; i < pitchNotes_.size(); ++i) pitchMulti_.insert(static_cast<int>(i));
@@ -327,6 +337,13 @@ void App::drawPitchEditor() {
     ImGui::SameLine(); ImGui::SetNextItemWidth(style::px(70.f)); ImGui::InputFloat("to s", &toS, 0.f, 0.f, "%.2f");
     ImGui::SameLine(); ImGui::Checkbox("add", &add);
     ImGui::SameLine(); if (ImGui::Button("Select range")) pitchSelectTimeRange(fromS, toS > 0.f ? toS : 1e9, add);
+  }
+  {  // select by pitch range: note names (C5, Bb3) or MIDI numbers; an empty field leaves that end open
+    static std::string lo, hi; static bool add = false;
+    ImGui::SetNextItemWidth(style::px(70.f)); ImGui::InputText("lowest note", &lo);
+    ImGui::SameLine(); ImGui::SetNextItemWidth(style::px(70.f)); ImGui::InputText("highest note", &hi);
+    ImGui::SameLine(); ImGui::Checkbox("add##pitch", &add);
+    ImGui::SameLine(); if (ImGui::Button("Select pitches")) pitchSelectPitchText(lo, hi, add);
   }
   ImGui::SetItemTooltip("Ctrl+A");
   ImGui::SameLine(); if (ImGui::Button("Invert selection")) pitchInvertSelection();
