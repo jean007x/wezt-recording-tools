@@ -744,12 +744,35 @@ bool Session::processClip(TrackId id, int clipId, const std::string& tag, const 
   n.file = out.string();
   std::int64_t got = 0;
   if (!loadWav(n.file, rate_, n.audio, &got, error)) return false;
+  for (auto& kv : n.noteSets) {   // the new file starts at the old offset: move the saved note spans with it
+    for (auto& sp : kv.second) { sp.first -= from; sp.second -= from; }
+    kv.second.erase(std::remove_if(kv.second.begin(), kv.second.end(), [](const auto& sp) { return sp.second <= 0; }), kv.second.end());
+  }
+  for (auto it = n.noteSets.begin(); it != n.noteSets.end();) it = it->second.empty() ? n.noteSets.erase(it) : std::next(it);
   n.offset = 0;
   n.length = followLength ? got : std::min(n.length, got);
   n.fadeIn = std::min(n.fadeIn, n.length / 2); n.fadeOut = std::min(n.fadeOut, n.length / 2);
   *c = std::move(n);
   t->source->setPlaylist(std::move(list));
   return true;
+}
+
+bool Session::setClipNoteSet(TrackId id, int clipId, const std::string& name, NoteSpans spans) {
+  Track* t = track(id);
+  if (!t || name.empty()) return false;
+  auto list = t->source->playlist();
+  for (auto& c : list) if (c.id == clipId) {
+    if (spans.empty()) c.noteSets.erase(name); else c.noteSets[name] = std::move(spans);
+    t->source->setPlaylist(std::move(list));
+    return true;
+  }
+  return false;
+}
+
+std::map<std::string, Session::NoteSpans> Session::clipNoteSets(TrackId id, int clipId) const {
+  const Track* t = const_cast<Session*>(this)->track(id);
+  if (t) for (const auto& c : t->source->playlist()) if (c.id == clipId) return c.noteSets;
+  return {};
 }
 
 int Session::consolidate(TrackId id, std::int64_t a, std::int64_t b, std::string* error) {
@@ -967,7 +990,14 @@ bool Session::save(const std::string& path, std::string* error) {
       }
       o << "\n";
     };
-    for (auto& c : t.source->playlist()) writeClip("clip", "", c);
+    for (auto& c : t.source->playlist()) {
+      writeClip("clip", "", c);
+      for (const auto& [nm, spans] : c.noteSets) {   // Pitch Editor selections of the clip just written
+        o << "noteset name=" << enc(nm) << " spans=";
+        for (std::size_t i = 0; i < spans.size(); ++i) o << (i ? "," : "") << spans[i].first << ":" << spans[i].second;
+        o << "\n";
+      }
+    }
     for (auto& [pn, clips] : t.otherPlaylists) {
       o << "otherplaylist name=" << enc(pn) << "\n";
       for (auto& c : clips) writeClip("altclip", pn, c);
@@ -1038,6 +1068,7 @@ std::unique_ptr<Session> Session::load(const std::string& path, const InsertFact
   std::vector<BusId> busIds{kMaster};
   std::vector<std::pair<BusId, int>> busOut;  // resolved once every bus exists
   TrackId cur = -1;
+  int lastClip = -1;   // the last main-playlist clip read, which a following noteset line belongs to
   std::vector<TrackId> loadedTracks;
   bool ended = false;
   int lineNo = 2;
@@ -1072,6 +1103,7 @@ std::unique_ptr<Session> Session::load(const std::string& path, const InsertFact
       Strip& st = *s->buses_[static_cast<std::size_t>(b)]->strip;
       currentLaneOwner[0] = &st.volumeLane(); currentLaneOwner[1] = &st.panLane(); currentLaneOwner[2] = &st.muteLane();
     } else if (l.kind == "track") {
+      lastClip = -1;
       for (auto& bo : busOut) {  // resolve bus routing now that all buses exist
         const int idx = bo.second;
         if (idx > 0 && static_cast<std::size_t>(idx) < busIds.size()) s->setBusOutput(bo.first, busIds[static_cast<std::size_t>(idx)]);
@@ -1195,7 +1227,16 @@ std::unique_ptr<Session> Session::load(const std::string& path, const InsertFact
         if (tk && it != tk->otherPlaylists.end()) { c.id = tk->nextClipId++; it->second.push_back(std::move(c)); }
         continue;
       }
-      s->addClip(cur, std::move(c));
+      lastClip = s->addClip(cur, std::move(c));
+    } else if (cur >= 0 && l.kind == "noteset" && lastClip >= 0) {   // Pitch Editor selection of the clip read just before
+      Session::NoteSpans spans;
+      std::istringstream es(str(l.kv, "spans"));
+      std::string tk;
+      while (std::getline(es, tk, ',')) {
+        const auto colon = tk.find(':');
+        if (colon != std::string::npos) spans.emplace_back(std::strtoll(tk.c_str(), nullptr, 10), std::strtoll(tk.c_str() + colon + 1, nullptr, 10));
+      }
+      s->setClipNoteSet(cur, lastClip, str(l.kv, "name"), std::move(spans));
     }  // unknown lines are ignored, so newer files with extra keys still open
   }
   if (!ended) return fail("session file is incomplete (cut off at line " + std::to_string(lineNo) + ")");

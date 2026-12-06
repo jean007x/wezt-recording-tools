@@ -6,7 +6,9 @@
 // Limits: one voice at a time (no chords), shifts of about +-7 semitones sound natural, and a note moved onto another one simply plays over it; the gap a moved or stretched note leaves is silent.
 // This is not ARA (a proprietary host interface) and it does not match Melodyne's polyphonic or per-partial editing.
 #include <cstddef>
+#include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "engine/audio_buffer.h"
@@ -62,6 +64,11 @@ bool pitchEditsFromCsv(const std::string& csv, double sampleRate, std::vector<Pi
 // may be left open with +-infinity). Pitch is the detected note rounded to a semitone, picked when it lies in [loMidi, hiMidi] inclusive.
 std::vector<std::size_t> notesInTimeRange(const std::vector<PitchNote>& notes, double sampleRate, double fromS, double toS);
 std::vector<std::size_t> notesInPitchRange(const std::vector<PitchNote>& notes, double loMidi, double hiMidi);
+// Saved selections as time spans, so they survive a new analysis, a split or a join. spans(...) gives the first and last frame of the chosen notes
+// (their detected place, plus `shiftFrames`); notesInSpans picks every note whose middle, plus `shiftFrames`, lies inside any span. Pass the clip offset to both.
+using NoteSpan = std::pair<std::int64_t, std::int64_t>;
+std::vector<NoteSpan> spansOfNotes(const std::vector<PitchNote>& notes, const std::vector<std::size_t>& chosen, std::int64_t shiftFrames = 0);
+std::vector<std::size_t> notesInSpans(const std::vector<PitchNote>& notes, const std::vector<NoteSpan>& spans, std::int64_t shiftFrames = 0);
 // True when the note carries any edit (pitch shift, straighten, level, move or length).
 bool isNoteEdited(const PitchNote& n);
 // The edited (or, with false, the untouched) notes.

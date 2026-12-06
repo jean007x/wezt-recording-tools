@@ -222,6 +222,20 @@ int main() {
     n[0].gainDb = 0.004; n[0].moveFrames = 0; CHECK(!isNoteEdited(n[0]));                    // below the threshold: untouched
     n[0].moveFrames = 1; CHECK(isNoteEdited(n[0]));
   }
+  {  // saved selections as spans
+    std::vector<PitchNote> n(3);
+    n[0].start = 0; n[0].end = 1000; n[1].start = 1000; n[1].end = 2000; n[2].start = 2000; n[2].end = 3000;
+    const auto spans = spansOfNotes(n, {0, 2, 9}, 500);      // the clip starts 500 frames into its file; index 9 does not exist
+    CHECK(spans.size() == 2 && spans[0].first == 500 && spans[0].second == 1500 && spans[1].first == 2500);
+    auto hit = notesInSpans(n, spans, 500);
+    CHECK(hit.size() == 2 && hit[0] == 0 && hit[1] == 2);
+    // the notes change (a split in the middle of note 1, so 4 notes now): the saved span still finds both halves, and not the others
+    std::vector<PitchNote> m(4);
+    m[0] = n[0]; m[1].start = 1000; m[1].end = 1500; m[2].start = 1500; m[2].end = 2000; m[3] = n[2];
+    hit = notesInSpans(m, spansOfNotes(n, {1}, 0), 0);
+    CHECK(hit.size() == 2 && hit[0] == 1 && hit[1] == 2);
+    CHECK(notesInSpans(n, {}, 0).empty());
+  }
   if (g_fail == 0) std::puts("note edit tests passed");
   return g_fail ? 1 : 0;
 }

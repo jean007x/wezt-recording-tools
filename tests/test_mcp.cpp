@@ -101,6 +101,20 @@ int main() {
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"except\":[9999],\"semitones\":1}],\"preview\":true}", &err); CHECK(err);
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"notes\":\"1\",\"semitones\":1}],\"preview\":true}", &err); CHECK(err);
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"notes\":[1],\"except\":[1],\"semitones\":1}],\"preview\":true}", &err); CHECK(err);   // nothing left
+      call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"selection\":\"nothing\",\"semitones\":1}],\"preview\":true}", &err); CHECK(err);   // no such selection
+      {  // a selection saved on the clip (as the editor does) picks its notes
+        const auto tid = s.session().trackIds();
+        for (auto id : tid) if (s.session().track(id)->name == "Melody") {
+          const auto pl = s.session().track(id)->source->playlist();
+          if (!pl.empty()) s.session().setClipNoteSet(id, pl[0].id, "first notes", {{pl[0].offset, pl[0].offset + 20000}});
+        }
+        t = call(s, "analyze_pitch_notes", "{\"track\":\"Melody\"}", &err);
+        CHECK(!err && t.find("Saved selections") != std::string::npos && t.find("first notes") != std::string::npos);
+        t = call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"selection\":\"first notes\",\"semitones\":1}],\"preview\":true}", &err);
+        CHECK(!err && t.find("yes") != std::string::npos);
+        call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"selection\":\"first notes\",\"except\":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32],\"semitones\":1}],\"preview\":true}", &err); CHECK(err);
+        call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"selection\":5,\"semitones\":1}],\"preview\":true}", &err); CHECK(err);
+      }
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"from_s\":900,\"semitones\":1}],\"preview\":true}", &err); CHECK(err);   // no note there
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"from_s\":2,\"to_s\":1,\"semitones\":1}],\"preview\":true}", &err); CHECK(err);
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"semitones\":1}],\"preview\":true}", &err); CHECK(err);                  // neither note nor range

@@ -313,6 +313,21 @@ bool pitchEditsFromCsv(const std::string& csv, double sampleRate, std::vector<Pi
   return true;
 }
 
+std::vector<NoteSpan> spansOfNotes(const std::vector<PitchNote>& notes, const std::vector<std::size_t>& chosen, std::int64_t shiftFrames) {
+  std::vector<NoteSpan> r;
+  for (std::size_t i : chosen) if (i < notes.size()) r.emplace_back(static_cast<std::int64_t>(notes[i].start) + shiftFrames, static_cast<std::int64_t>(notes[i].end) + shiftFrames);
+  return r;
+}
+
+std::vector<std::size_t> notesInSpans(const std::vector<PitchNote>& notes, const std::vector<NoteSpan>& spans, std::int64_t shiftFrames) {
+  std::vector<std::size_t> r;
+  for (std::size_t i = 0; i < notes.size(); ++i) {
+    const std::int64_t mid = static_cast<std::int64_t>((notes[i].start + notes[i].end) / 2) + shiftFrames;
+    for (const auto& sp : spans) if (mid >= sp.first && mid < sp.second) { r.push_back(i); break; }
+  }
+  return r;
+}
+
 bool isNoteEdited(const PitchNote& n) {
   return std::fabs(n.shift) >= 0.005 || n.straighten > 0 || std::fabs(n.gainDb) >= 0.005 || n.moveFrames != 0 || std::fabs(n.lengthRatio - 1.0) > 1e-3;
 }

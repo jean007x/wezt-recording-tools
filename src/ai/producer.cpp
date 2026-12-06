@@ -287,6 +287,11 @@ Outcome Producer::analyzePitchNotes(const std::string& trackName, int clipNumber
     std::snprintf(line, sizeof line, "%zu: %s, %.2f s to %.2f s, %.1f Hz\n", i + 1, noteLabel(pitchNotes_[i].midi).c_str(), pitchNotes_[i].start / rate, pitchNotes_[i].end / rate, pitchNotes_[i].hz);
     o << line;
   }
+  {
+    std::string have;
+    for (const auto& kv : s_.clipNoteSets(t, pitchClip_)) have += (have.empty() ? "" : ", ") + std::string("\"") + kv.first + "\"";
+    if (!have.empty()) o << "Saved selections on this clip (usable as selection in edit_pitch_notes): " << have << "\n";
+  }
   return {true, o.str()};
 }
 
@@ -320,8 +325,8 @@ Outcome Producer::editPitchNotes(const std::string& trackName, const std::vector
     {
       std::vector<int> listed = e.notes;
       if (e.note != 0) listed.push_back(e.note);
-      const bool ranged = e.fromS || e.toS || e.minMidi || e.maxMidi || e.edited;
-      if (listed.empty() && !ranged && e.except.empty()) return {false, "Each edit needs a note number, a list of notes, from_s/to_s (time), min_note/max_note (pitch), edited (true or false) and/or except (notes to leave out) to pick the notes."};
+      const bool ranged = e.fromS || e.toS || e.minMidi || e.maxMidi || e.edited || !e.selection.empty();
+      if (listed.empty() && !ranged && e.except.empty()) return {false, "Each edit needs a note number, a list of notes, a saved selection, from_s/to_s (time), min_note/max_note (pitch), edited (true or false) and/or except (notes to leave out) to pick the notes."};
       auto check = [&](int v) { return v >= 1 && v <= static_cast<int>(notes.size()); };
       for (int v : listed) if (!check(v)) return {false, "Note " + std::to_string(v) + " does not exist; notes are numbered 1 to " + std::to_string(notes.size()) + "."};
       for (int v : e.except) if (!check(v)) return {false, "Note " + std::to_string(v) + " (in except) does not exist; notes are numbered 1 to " + std::to_string(notes.size()) + "."};
@@ -337,6 +342,16 @@ Outcome Producer::editPitchNotes(const std::string& trackName, const std::vector
         if (phi < plo) return {false, "max_note is below min_note."};
         keep(music::notesInTimeRange(notes, rate, lo, hi));
         keep(music::notesInPitchRange(notes, plo, phi));
+      }
+      if (!e.selection.empty()) {   // a selection saved in the Pitch Editor (stored on the clip, so it is also in the project file)
+        const auto sets = s_.clipNoteSets(t, pitchClip_);
+        const auto it = sets.find(e.selection);
+        if (it == sets.end()) {
+          std::string have;
+          for (const auto& kv : sets) have += (have.empty() ? "" : ", ") + std::string("\"") + kv.first + "\"";
+          return {false, "This clip has no saved selection called \"" + e.selection + "\"." + (have.empty() ? " It has none; save one in the Pitch Editor first." : " It has: " + have + ".")};
+        }
+        keep(music::notesInSpans(notes, it->second, static_cast<std::int64_t>(pitchOffset_)));
       }
       if (e.edited) keep(music::notesByEditState(notes, *e.edited));   // judged now: after the snap and any earlier edit in this list
       for (std::size_t i : pick) if (std::find(e.except.begin(), e.except.end(), static_cast<int>(i) + 1) == e.except.end()) targets.push_back(i);

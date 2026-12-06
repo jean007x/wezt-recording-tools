@@ -229,7 +229,10 @@ void testSessionVcaAndSave() {
   clip.gainEnv.add(0, -3.f); clip.gainEnv.add(1000, 2.f);
   clip.audio = nullptr;  // no file on disk for this test: it loads back as a warning
   clip.file = "missing.wav";
-  s.addClip(a, clip);
+  const int noteClip = s.addClip(a, clip);
+  CHECK(s.setClipNoteSet(a, noteClip, "cho rus=1", {{100, 5000}, {9000, 12000}}) && s.setClipNoteSet(a, noteClip, "low", {{0, 50}}));
+  CHECK(!s.setClipNoteSet(a, noteClip, "", {{0, 1}}) && !s.setClipNoteSet(a, 9999, "x", {{0, 1}}));
+  CHECK(s.setClipNoteSet(a, noteClip, "low", {}) && s.clipNoteSets(a, noteClip).size() == 1);   // an empty list removes the name
   CHECK(s.save((dir / "t.wezt").string()));
   std::string err;
   auto l = Session::load((dir / "t.wezt").string(), {}, &err);
@@ -245,6 +248,8 @@ void testSessionVcaAndSave() {
     NEAR(l->track(ids[1])->strip->vcaDb(), -2, 1e-6);
     const auto pl = l->track(ids[0])->source->playlist();
     CHECK(pl.size() == 1 && pl[0].name == "snare take" && pl[0].muted && pl[0].gainEnv.points().size() == 2);
+    const auto sets = l->clipNoteSets(ids[0], pl[0].id);   // Pitch Editor selections come back with the clip, name and spans exact
+    CHECK(sets.size() == 1 && sets.count("cho rus=1") == 1 && sets.at("cho rus=1").size() == 2 && sets.at("cho rus=1")[1].first == 9000 && sets.at("cho rus=1")[1].second == 12000);
   }
   fs::remove_all(dir);
 }

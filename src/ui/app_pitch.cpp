@@ -16,7 +16,7 @@
 namespace wezt::ui {
 
 int App::pitchEditorAnalyze() {
-  pitchNotes_.clear(); pitchCsvWarnings_.clear(); pitchSaved_.clear();
+  pitchNotes_.clear(); pitchCsvWarnings_.clear();
   pitchClipTrack_ = selTrack_; pitchClipId_ = selClip_;
   session::Track* t = session_->track(selTrack_);
   if (!t || selClip_ < 0) { setStatus("Select an audio clip first"); return 0; }
@@ -31,6 +31,7 @@ int App::pitchEditorAnalyze() {
       buf.channel(0)[i] = s / static_cast<float>(c.audio->channels);
     }
     pitchNotes_ = music::detectPitchNotes(buf, session_->sampleRate());
+    pitchOffsetFrames_ = from;
     pitchLen_ = buf.frames; pitchSel_ = -1; pitchMulti_.clear(); pitchAudio_ = buf;
     pitchHist_.clear(); pitchHistPos_ = -1; pitchEditorCommit();
     pitchWave_.assign(512, 0.f);                                         // a coarse waveform for the note view
@@ -168,26 +169,29 @@ int App::pitchSelectWhere(double fromS, double toS, const std::string& lo, const
 
 bool App::pitchSaveSelection(const std::string& name) {
   if (name.empty()) { setStatus("Give the selection a name"); return false; }
-  if (pitchMulti_.empty()) { setStatus("Select some notes first"); return false; }
-  pitchSaved_[name] = {pitchNotes_.size(), pitchMulti_};
+  if (pitchMulti_.empty() || pitchNotes_.empty()) { setStatus("Select some notes first"); return false; }
+  const std::vector<std::size_t> chosen(pitchMulti_.begin(), pitchMulti_.end());
+  const auto spans = music::spansOfNotes(pitchNotes_, chosen, pitchOffsetFrames_);
+  if (spans.empty() || !session_->setClipNoteSet(pitchClipTrack_, pitchClipId_, name, spans)) { setStatus("Could not save the selection (is the analyzed clip still there?)"); return false; }
   setStatus("Saved " + std::to_string(pitchMulti_.size()) + " note(s) as \"" + name + "\"");
   return true;
 }
 
 int App::pitchRecallSelection(const std::string& name, bool additive) {
-  auto it = pitchSaved_.find(name);
-  if (it == pitchSaved_.end()) { setStatus("No saved selection called \"" + name + "\""); return -1; }
-  if (it->second.first != pitchNotes_.size()) { setStatus("\"" + name + "\" is out of date: notes were split or joined since it was saved"); return -1; }
-  std::vector<std::size_t> idx;
-  for (int i : it->second.second) idx.push_back(static_cast<std::size_t>(i));
-  return selectIdx(pitchMulti_, pitchSel_, idx, additive);
+  const auto sets = session_->clipNoteSets(pitchClipTrack_, pitchClipId_);
+  const auto it = sets.find(name);
+  if (it == sets.end()) { setStatus("No saved selection called \"" + name + "\""); return -1; }
+  return selectIdx(pitchMulti_, pitchSel_, music::notesInSpans(pitchNotes_, it->second, pitchOffsetFrames_), additive);
 }
 
-bool App::pitchDeleteSelection(const std::string& name) { return pitchSaved_.erase(name) > 0; }
+bool App::pitchDeleteSelection(const std::string& name) {
+  if (!session_->clipNoteSets(pitchClipTrack_, pitchClipId_).count(name)) return false;
+  return session_->setClipNoteSet(pitchClipTrack_, pitchClipId_, name, {});
+}
 
 std::vector<std::string> App::pitchSavedSelections() const {
   std::vector<std::string> r;
-  for (const auto& kv : pitchSaved_) r.push_back(kv.first);
+  for (const auto& kv : session_->clipNoteSets(pitchClipTrack_, pitchClipId_)) r.push_back(kv.first);
   return r;
 }
 
@@ -409,7 +413,7 @@ void App::drawPitchEditor() {
     std::string drop;
     for (const auto& n : pitchSavedSelections()) {
       ImGui::PushID(n.c_str());
-      if (ImGui::SmallButton((n + " (" + std::to_string(pitchSaved_[n].second.size()) + ")").c_str())) pitchRecallSelection(n, ImGui::GetIO().KeyShift);
+      if (ImGui::SmallButton((n + " (" + std::to_string(music::notesInSpans(pitchNotes_, session_->clipNoteSets(pitchClipTrack_, pitchClipId_)[n], pitchOffsetFrames_).size()) + ")").c_str())) pitchRecallSelection(n, ImGui::GetIO().KeyShift);
       ImGui::SetItemTooltip("Select these notes (hold Shift to add to the current selection)");
       ImGui::SameLine(); if (ImGui::SmallButton("x")) drop = n;
       ImGui::SameLine();

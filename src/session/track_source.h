@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <map>
 #include <string>
 #include <thread>
 #include <vector>
@@ -32,6 +33,8 @@ struct Clip {
   AutomationLane gainEnv;                        // clip gain line: dB over clip-relative frames; empty = none. Applied before inserts and fader.
   std::string name;
   bool muted = false, locked = false;
+  // Named note selections of the Pitch Editor: each name holds time spans (first and last frame) of notes, in frames of the clip's audio file. Saved with the session.
+  std::map<std::string, std::vector<std::pair<std::int64_t, std::int64_t>>> noteSets;
   std::uint8_t color = 0;                        // 0: the track's colour; 1..8: a colour from the palette, to tell clips apart
 };
 

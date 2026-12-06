@@ -1068,7 +1068,7 @@ int main() {
           CHECK(app.pitchSelectWhere(0, 1e9, "nope", "", 0) == -1);
           app.pitchEditorReset();
         }
-        {  // saved selections
+        {  // saved selections: kept on the clip as time spans
           app.pitchSelectAll();
           CHECK(!app.pitchSaveSelection(""));
           app.pitchSelect(-1);
@@ -1081,13 +1081,14 @@ int main() {
           CHECK(app.pitchRecallSelection("chorus", true) == 2 && app.pitchSelection().size() == 3);   // add keeps the current one
           CHECK(app.pitchRecallSelection("nope") == -1);
           const std::size_t cnt = app.pitchNotes().size();
-          CHECK(app.pitchEditorSplit(1));                                               // the note count changes
-          CHECK(app.pitchNotes().size() == cnt + 1 && app.pitchRecallSelection("chorus") == -1);   // out of date, refused
-          CHECK(app.pitchEditorUndo() && app.pitchRecallSelection("chorus") == 2);        // undo brings the count back
-          CHECK(app.pitchDeleteSelection("chorus") && !app.pitchDeleteSelection("chorus") && app.pitchSavedSelections().empty());
-          app.pitchSelect(0); app.pitchSaveSelection("keep");
-          app.pitchEditorAnalyze();                                                      // a new analysis drops them
-          CHECK(app.pitchSavedSelections().empty());
+          CHECK(app.pitchEditorSplit(1));                                               // a split before note 3: it moves to index 3, the selection follows it
+          CHECK(app.pitchNotes().size() == cnt + 1 && app.pitchRecallSelection("chorus") == 2 && app.pitchSelection().count(0) == 1 && app.pitchSelection().count(3) == 1);
+          CHECK(app.pitchEditorUndo() && app.pitchRecallSelection("chorus") == 2 && app.pitchSelection().count(2) == 1);
+          app.pitchSelect(0); CHECK(app.pitchSaveSelection("keep"));
+          CHECK(app.pitchEditorAnalyze() == 3 && app.pitchSavedSelections().size() == 2);   // a new analysis keeps them: they are on the clip
+          CHECK(app.pitchRecallSelection("keep") == 1 && app.pitchSelection().count(0) == 1);
+          CHECK(app.pitchDeleteSelection("chorus") && !app.pitchDeleteSelection("chorus") && app.pitchSavedSelections().size() == 1);
+          CHECK(app.pitchDeleteSelection("keep") && app.pitchSavedSelections().empty());
         }
         app.pitchSelect(-1);
       }
