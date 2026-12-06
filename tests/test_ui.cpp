@@ -1087,6 +1087,8 @@ int main() {
           app.pitchSelect(0); CHECK(app.pitchSaveSelection("keep"));
           CHECK(app.pitchEditorAnalyze() == 3 && app.pitchSavedSelections().size() == 2);   // a new analysis keeps them: they are on the clip
           CHECK(app.pitchRecallSelection("keep") == 1 && app.pitchSelection().count(0) == 1);
+          CHECK(app.pitchSavedNotes("chorus").size() == 2 && app.pitchSavedNotes("chorus").count(0) == 1 && app.pitchSavedNotes("chorus").count(2) == 1);   // what hovering outlines
+          CHECK(app.pitchSavedNotes("nope").empty() && app.pitchHighlight().empty());
           CHECK(app.pitchDeleteSelection("chorus") && !app.pitchDeleteSelection("chorus") && app.pitchSavedSelections().size() == 1);
           CHECK(app.pitchDeleteSelection("keep") && app.pitchSavedSelections().empty());
         }

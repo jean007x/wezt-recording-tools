@@ -58,6 +58,8 @@ class Producer {
   // clip changed since. `clip` counts from 1 in timeline order.
   struct PitchEdit { int note = 0; std::optional<double> fromS, toS, minMidi, maxMidi; std::optional<bool> edited; std::vector<int> notes, except; std::string selection; std::optional<double> semitones, straighten, gainDb, moveMs, lengthRatio; };
   Outcome analyzePitchNotes(const std::string& track, int clip = 1);
+  // Names a group of the analyzed notes (picked with the same selectors as an edit; the edit fields are ignored) on the clip, or removes the name. The Pitch Editor sees it too.
+  Outcome savePitchSelection(const std::string& track, const std::string& name, const PitchEdit& pick, bool remove = false);
   Outcome editPitchNotes(const std::string& track, const std::vector<PitchEdit>& edits, const std::string& snapKey = {}, double snapStrength = 1.0, bool snapSemitones = false, const std::string& editsCsv = {}, bool preview = false);
   // Timeline interchange. Export writes `outFile` (a full path chosen by the caller): OTIO holds every track, EDL one track (by name).
   // Import adds new tracks from the file; media is looked up by path, then by name in the work folder.
@@ -106,6 +108,7 @@ class Producer {
   bool firstClipAudio(session::TrackId t, AudioBuffer& out, double& rate, std::int64_t& start) const;
 
   session::Session& s_;
+  bool pickPitchNotes(const PitchEdit& e, const std::vector<music::PitchNote>& notes, session::TrackId t, std::vector<std::size_t>& targets, std::string& error) const;
   session::TrackId pitchTrack_ = -1; int pitchClip_ = -1; std::size_t pitchFrames_ = 0, pitchOffset_ = 0; std::vector<music::PitchNote> pitchNotes_;
   std::string dir_;
   MixReport lastReport_;

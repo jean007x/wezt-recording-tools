@@ -101,6 +101,21 @@ int main() {
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"except\":[9999],\"semitones\":1}],\"preview\":true}", &err); CHECK(err);
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"notes\":\"1\",\"semitones\":1}],\"preview\":true}", &err); CHECK(err);
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"notes\":[1],\"except\":[1],\"semitones\":1}],\"preview\":true}", &err); CHECK(err);   // nothing left
+      {  // Claude saves a selection
+        t = call(s, "analyze_pitch_notes", "{\"track\":\"Melody\"}", &err);
+        t = call(s, "save_pitch_selection", "{\"track\":\"Melody\",\"name\":\"high notes\",\"min_note\":\"C0\",\"except\":[1]}", &err);
+        CHECK(!err && t.find("Saved") != std::string::npos && t.find("31 of 32") != std::string::npos);
+        t = call(s, "save_pitch_selection", "{\"track\":\"Melody\",\"name\":\"high notes\",\"notes\":[2,3]}", &err);
+        CHECK(!err && t.find("Replaced") != std::string::npos && t.find("2 of 32") != std::string::npos);
+        t = call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"selection\":\"high notes\",\"semitones\":1}],\"preview\":true}", &err);
+        CHECK(!err && t.find("2 edited") != std::string::npos);                                 // the saved name drives an edit
+        call(s, "save_pitch_selection", "{\"track\":\"Melody\",\"name\":\"x\"}", &err); CHECK(err);                  // no selector given
+        call(s, "save_pitch_selection", "{\"track\":\"Melody\",\"notes\":[1]}", &err); CHECK(err);                     // no name
+        call(s, "save_pitch_selection", "{\"track\":\"Melody\",\"name\":\"x\",\"notes\":[999]}", &err); CHECK(err);
+        call(s, "save_pitch_selection", "{\"track\":\"Nope\",\"name\":\"x\",\"notes\":[1]}", &err); CHECK(err);
+        t = call(s, "save_pitch_selection", "{\"track\":\"Melody\",\"name\":\"high notes\",\"delete\":true}", &err); CHECK(!err && t.find("Removed") != std::string::npos);
+        call(s, "save_pitch_selection", "{\"track\":\"Melody\",\"name\":\"high notes\",\"delete\":true}", &err); CHECK(err);   // already gone
+      }
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"selection\":\"nothing\",\"semitones\":1}],\"preview\":true}", &err); CHECK(err);   // no such selection
       {  // a selection saved on the clip (as the editor does) picks its notes
         const auto tid = s.session().trackIds();

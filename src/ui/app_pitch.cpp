@@ -195,6 +195,14 @@ std::vector<std::string> App::pitchSavedSelections() const {
   return r;
 }
 
+std::set<int> App::pitchSavedNotes(const std::string& name) const {
+  std::set<int> r;
+  const auto sets = session_->clipNoteSets(pitchClipTrack_, pitchClipId_);
+  const auto it = sets.find(name);
+  if (it != sets.end()) for (std::size_t i : music::notesInSpans(pitchNotes_, it->second, pitchOffsetFrames_)) r.insert(static_cast<int>(i));
+  return r;
+}
+
 void App::pitchSelectAll() {
   pitchMulti_.clear();
   for (std::size_t i = 0; i < pitchNotes_.size(); ++i) pitchMulti_.insert(static_cast<int>(i));
@@ -361,6 +369,8 @@ bool App::pitchEditorImportCsv(const std::string& path) {
 }
 
 void App::drawPitchEditor() {
+  const std::set<int> hover = pitchHover_;   // set by last frame's button hover; the buttons are drawn after the note view
+  pitchHover_.clear();
   ImGui::TextWrapped("Edits single notes of a monophonic clip (one voice or instrument at a time): pitch, drift and vibrato, level, position in time and length. Select a clip, press Analyze, edit, then Apply. A new file is written; the original stays.");
   if (ImGui::Button("Analyze selected clip")) pitchEditorAnalyze();
   int& root = pitchKeyRoot_; bool& minor = pitchKeyMinor_; static float strength = 1.f;
@@ -410,11 +420,14 @@ void App::drawPitchEditor() {
     static std::string name;
     ImGui::SetNextItemWidth(style::px(120.f)); ImGui::InputText("selection name", &name);
     ImGui::SameLine(); ImGui::BeginDisabled(pitchMulti_.empty() || name.empty()); if (ImGui::Button("Save selection")) pitchSaveSelection(name); ImGui::EndDisabled();
+    ImGui::SameLine(); ImGui::TextDisabled("%zu of %zu notes selected", pitchMulti_.size(), pitchNotes_.size());
     std::string drop;
     for (const auto& n : pitchSavedSelections()) {
       ImGui::PushID(n.c_str());
-      if (ImGui::SmallButton((n + " (" + std::to_string(music::notesInSpans(pitchNotes_, session_->clipNoteSets(pitchClipTrack_, pitchClipId_)[n], pitchOffsetFrames_).size()) + ")").c_str())) pitchRecallSelection(n, ImGui::GetIO().KeyShift);
-      ImGui::SetItemTooltip("Select these notes (hold Shift to add to the current selection)");
+      const auto inSet = pitchSavedNotes(n);
+      if (ImGui::SmallButton((n + " (" + std::to_string(inSet.size()) + ")").c_str())) pitchRecallSelection(n, ImGui::GetIO().KeyShift);
+      if (ImGui::IsItemHovered()) pitchHover_ = inSet;
+      ImGui::SetItemTooltip("Select these notes (hold Shift to add to the current selection); they are outlined in the note view while you point here");
       ImGui::SameLine(); if (ImGui::SmallButton("x")) drop = n;
       ImGui::SameLine();
       ImGui::PopID();
@@ -501,6 +514,7 @@ void App::drawPitchEditor() {
       const bool edited = std::fabs(n.shift) >= 0.005 || n.moveFrames != 0;
       if (edited) dl->AddRect(ImVec2(xOf(static_cast<double>(n.start)), yOf(n.midi) - 4), ImVec2(xOf(static_cast<double>(n.end)), yOf(n.midi) + 4), IM_COL32(150, 150, 160, 120));   // where it was
       const float x0 = xOf(static_cast<double>(n.start) + n.moveFrames), x1 = std::max(x0 + 3.f, xOf(static_cast<double>(n.end) + n.moveFrames)), y = yOf(n.targetMidi());
+      if (hover.count(static_cast<int>(i))) dl->AddRect(ImVec2(x0 - 3.f, y - style::px(8.f)), ImVec2(x1 + 3.f, y + style::px(8.f)), IM_COL32(255, 255, 255, 230), 4.f, 0, 2.f);   // a saved selection under the mouse
       dl->AddRectFilled(ImVec2(x0, y - style::px(5.f)), ImVec2(x1, y + style::px(5.f)), sel ? IM_COL32(255, 190, 70, 255) : edited ? IM_COL32(110, 200, 150, 255) : IM_COL32(100, 160, 240, 255), 3.f);
     }
     if (hovered) ImGui::SetTooltip("Drag a note: up/down = pitch, left/right = time. Shift snaps pitch to semitones.");

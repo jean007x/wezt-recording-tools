@@ -98,6 +98,31 @@ std::string Server::resolveIn(const std::string& p, std::string& err) const {
   return cand.string();
 }
 
+namespace {
+// One edit (or selector) object of edit_pitch_notes / save_pitch_selection into a PitchEdit. False with a message when a value has the wrong type.
+bool parsePitchEdit(const wezt::json::Value& e, wezt::ai::Producer::PitchEdit& pe, std::string& msg) {
+  if (!e.isObject()) { msg = "Each edit must be an object."; return false; }
+  if (const auto* nv = e.get("note")) { if (!nv->isNumber()) { msg = "note must be a number."; return false; } pe.note = static_cast<int>(nv->num()); }
+  auto opt = [&](const char* k) -> std::optional<double> { const auto* v = e.get(k); return v && v->isNumber() ? std::optional<double>(v->num()) : std::nullopt; };
+  auto noteArg = [&](const char* k, std::optional<double>& out) -> bool {
+    const auto* v = e.get(k); if (!v) return true;
+    double m = 0;
+    if (v->isNumber()) m = v->num(); else if (!v->isString() || !music::parseNoteName(v->str(), m)) return false;
+    out = m; return true; };
+  if (!noteArg("min_note", pe.minMidi) || !noteArg("max_note", pe.maxMidi)) { msg = "min_note and max_note must be a note name like C5 or Bb3, or a MIDI number."; return false; }
+  if (const auto* sv = e.get("selection")) { if (!sv->isString()) { msg = "selection must be a name."; return false; } pe.selection = sv->str(); }
+  auto intList = [&](const char* k, std::vector<int>& out) -> bool {
+    const auto* v = e.get(k); if (!v) return true;
+    if (!v->isArray()) return false;
+    for (const auto& x : v->items()) { if (!x.isNumber()) return false; out.push_back(static_cast<int>(x.num())); }
+    return true; };
+  if (!intList("notes", pe.notes) || !intList("except", pe.except)) { msg = "notes and except must be lists of note numbers."; return false; }
+  if (const auto* ev = e.get("edited")) { if (!ev->isBool()) { msg = "edited must be true or false."; return false; } pe.edited = ev->boolean(); }
+  pe.fromS = opt("from_s"); pe.toS = opt("to_s"); pe.semitones = opt("semitones"); pe.straighten = opt("straighten"); pe.gainDb = opt("gain_db"); pe.moveMs = opt("move_ms"); pe.lengthRatio = opt("length_ratio");
+  return true;
+}
+}  // namespace
+
 Value Server::toolList() const {
   const ToolDef defs[] = {
       {"new_session", "Start a new empty session, discarding the current one.", {}, {}},
@@ -127,6 +152,8 @@ Value Server::toolList() const {
        {{"track", "string", "track name"}, {"clip", "integer", "which clip of the track, counted from 1 in time order (default 1)"}}, {"track"}},
       {"edit_pitch_notes", "Pitch Editor, step 2: change notes found by analyze_pitch_notes, and/or snap them to a key. Formants are kept; the clip gets a new audio file and the original is kept. Each edit is {note, or from_s/to_s to pick every note touching that time range (seconds from the clip start) and/or min_note/max_note to pick by detected pitch (name like C5, or MIDI number; inclusive) and/or selection (the name of a selection saved in the Pitch Editor for this clip; analyze_pitch_notes lists them) and/or notes (a list of numbers) and/or except (a list of numbers to leave out, so everything except 3 and 4 is {except:[3,4]}) and/or edited (true: only notes that already carry an edit at that point, such as after a snap; false: only untouched ones); all selectors given must hold, semitones, straighten (0..1), gain_db, move_ms, length_ratio (0.25..4)}; leave out what should not change. Snap happens first, explicit edits override it.",
        {{"track", "string", "track name"}, {"edits", "array", "list of {note OR from_s/to_s (time) and/or min_note/max_note (pitch, e.g. C5) and/or selection (name of a selection saved in the Pitch Editor for this clip) and/or notes [list of numbers] and/or except [numbers to leave out] and/or edited true|false (notes that already carry an edit, e.g. from the snap, or the untouched ones); every selector given must hold, semitones, straighten, gain_db, move_ms, length_ratio}"}, {"snap_key", "string", "snap every note to this key, e.g. 'C major' or 'A minor'"}, {"snap_semitones", "boolean", "snap to the nearest semitone instead of a key"}, {"snap_strength", "number", "0..1, default 1"}, {"edits_csv", "string", "a .csv edit list in the work folder (as written by the Pitch Editor's Export edit list) to load first"}, {"preview", "boolean", "true: change nothing and return the resulting edit list as CSV text, to review before applying"}}, {"track"}},
+      {"save_pitch_selection", "Pitch Editor: give a group of the analyzed notes a name (or remove a name with delete). The group is picked with the same selectors as an edit (note, notes, except, from_s/to_s, min_note/max_note, edited, selection) and is stored on the clip, so you will see it in the Pitch Editor and it is saved with the project. Needs analyze_pitch_notes first.",
+       {{"track", "string", "track name"}, {"name", "string", "name of the selection"}, {"note", "integer", "one note number"}, {"notes", "array", "list of note numbers"}, {"except", "array", "note numbers to leave out"}, {"from_s", "number", "start of a time range (seconds from the clip start)"}, {"to_s", "number", "end of a time range"}, {"min_note", "string", "lowest detected pitch, e.g. C4 or a MIDI number"}, {"max_note", "string", "highest detected pitch"}, {"edited", "boolean", "only edited (true) or untouched (false) notes"}, {"selection", "string", "start from a saved selection"}, {"delete", "boolean", "remove the named selection instead"}}, {"track", "name"}},
       {"export_timeline", "Write the arrangement for other editors: OpenTimelineIO (.otio, all tracks, sample accurate) or a CMX3600 EDL (.edl, one track, rounded to frames). Written inside the work folder.",
        {{"format", "string", "otio or edl"}, {"file", "string", "output file name in the work folder"}, {"track", "string", "EDL only: the track to export"}, {"fps", "integer", "EDL only: 24, 25 or 30 (non-drop), default 25"}}, {"format", "file"}},
       {"import_timeline", "Add the tracks of an OpenTimelineIO or EDL file as new tracks. Media is found by path, then by file name in the work folder; missing media becomes silent offline clips. The file must be in the work folder.",
@@ -322,25 +349,8 @@ Value Server::callTool(const std::string& name, const Value& a, bool& isErr) {
     if (const auto* arr = a.get("edits")) {
       if (!arr->isArray()) return err("edits must be a list of objects.");
       for (const auto& e : arr->items()) {
-        if (!e.isObject()) return err("Each edit must be an object.");
         ai::Producer::PitchEdit pe;
-        if (const auto* nv = e.get("note")) { if (!nv->isNumber()) return err("note must be a number."); pe.note = static_cast<int>(nv->num()); }
-        auto opt = [&](const char* k) -> std::optional<double> { const auto* v = e.get(k); return v && v->isNumber() ? std::optional<double>(v->num()) : std::nullopt; };
-        auto noteArg = [&](const char* k, std::optional<double>& out) -> bool {
-          const auto* v = e.get(k); if (!v) return true;
-          double m = 0;
-          if (v->isNumber()) m = v->num(); else if (!v->isString() || !music::parseNoteName(v->str(), m)) return false;
-          out = m; return true; };
-        if (!noteArg("min_note", pe.minMidi) || !noteArg("max_note", pe.maxMidi)) return err("min_note and max_note must be a note name like C5 or Bb3, or a MIDI number.");
-        if (const auto* sv = e.get("selection")) { if (!sv->isString()) return err("selection must be a name."); pe.selection = sv->str(); }
-        auto intList = [&](const char* k, std::vector<int>& out) -> bool {
-          const auto* v = e.get(k); if (!v) return true;
-          if (!v->isArray()) return false;
-          for (const auto& x : v->items()) { if (!x.isNumber()) return false; out.push_back(static_cast<int>(x.num())); }
-          return true; };
-        if (!intList("notes", pe.notes) || !intList("except", pe.except)) return err("notes and except must be lists of note numbers.");
-        if (const auto* ev = e.get("edited")) { if (!ev->isBool()) return err("edited must be true or false."); pe.edited = ev->boolean(); }
-        pe.fromS = opt("from_s"); pe.toS = opt("to_s"); pe.semitones = opt("semitones"); pe.straighten = opt("straighten"); pe.gainDb = opt("gain_db"); pe.moveMs = opt("move_ms"); pe.lengthRatio = opt("length_ratio");
+        { std::string m; if (!parsePitchEdit(e, pe, m)) return err(m); }
         edits.push_back(pe);
       }
     }
@@ -352,6 +362,11 @@ Value Server::callTool(const std::string& name, const Value& a, bool& isErr) {
       if (csv.empty()) return err("The edit list is empty.");
     }
     return outcome(producer_->editPitchNotes(a.getString("track"), edits, a.getString("snap_key"), a.getNumber("snap_strength", 1.0), a.getBool("snap_semitones"), csv, a.getBool("preview")));
+  }
+  if (name == "save_pitch_selection") {
+    ai::Producer::PitchEdit pe;
+    { std::string m; if (!parsePitchEdit(a, pe, m)) return err(m); }
+    return outcome(producer_->savePitchSelection(a.getString("track"), a.getString("name"), pe, a.getBool("delete")));
   }
   if (name == "export_timeline") {
     std::string e; const std::string out = resolveOut(a.getString("file"), e);
