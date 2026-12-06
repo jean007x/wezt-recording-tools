@@ -58,4 +58,11 @@ std::string pitchEditsToCsv(const std::vector<PitchNote>& notes, double sampleRa
 // start or end); a shorter list is fine (edited-only exports): the edits are still applied, but the file probably belongs to another clip.
 bool pitchEditsFromCsv(const std::string& csv, double sampleRate, std::vector<PitchNote>& notes, std::string* err = nullptr, std::vector<std::string>* warnings = nullptr);
 
+// Picking notes the way the Claude tools do. Times are seconds from the clip start; a note is picked when it touches [fromS, toS] (either end
+// may be left open with +-infinity). Pitch is the detected note rounded to a semitone, picked when it lies in [loMidi, hiMidi] inclusive.
+std::vector<std::size_t> notesInTimeRange(const std::vector<PitchNote>& notes, double sampleRate, double fromS, double toS);
+std::vector<std::size_t> notesInPitchRange(const std::vector<PitchNote>& notes, double loMidi, double hiMidi);
+// "C5", "c#4", "Bb3" or a MIDI number such as "72" (C4 = 60). False when the text is neither.
+bool parseNoteName(const std::string& text, double& midi);
+
 }  // namespace wezt::music

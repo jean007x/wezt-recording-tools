@@ -313,4 +313,37 @@ bool pitchEditsFromCsv(const std::string& csv, double sampleRate, std::vector<Pi
   return true;
 }
 
+std::vector<std::size_t> notesInTimeRange(const std::vector<PitchNote>& notes, double sampleRate, double fromS, double toS) {
+  std::vector<std::size_t> r;
+  const double sr = sampleRate > 0 ? sampleRate : 1.0;
+  for (std::size_t i = 0; i < notes.size(); ++i) if (notes[i].end / sr > fromS && notes[i].start / sr < toS) r.push_back(i);
+  return r;
+}
+
+std::vector<std::size_t> notesInPitchRange(const std::vector<PitchNote>& notes, double loMidi, double hiMidi) {
+  std::vector<std::size_t> r;
+  for (std::size_t i = 0; i < notes.size(); ++i) { const double m = std::round(notes[i].midi); if (m >= loMidi && m <= hiMidi) r.push_back(i); }
+  return r;
+}
+
+bool parseNoteName(const std::string& text, double& midi) {
+  if (text.empty()) return false;
+  char* e = nullptr;
+  const double num = std::strtod(text.c_str(), &e);
+  if (!*e) { if (!std::isfinite(num)) return false; midi = num; return true; }
+  static const int base[] = {9, 11, 0, 2, 4, 5, 7};   // A B C D E F G
+  const char c = text[0];
+  const char up = static_cast<char>(c >= 'a' && c <= 'g' ? c - 32 : c);
+  if (up < 'A' || up > 'G') return false;
+  int pc = base[up - 'A'];
+  std::size_t k = 1;
+  if (k < text.size() && (text[k] == '#' || text[k] == 'b')) { pc += text[k] == '#' ? 1 : -1; ++k; }
+  if (k >= text.size()) return false;
+  char* e2 = nullptr;
+  const long oct = std::strtol(text.c_str() + k, &e2, 10);
+  if (*e2 || oct < -1 || oct > 9) return false;
+  midi = static_cast<double>((oct + 1) * 12 + pc);
+  return true;
+}
+
 }  // namespace wezt::music

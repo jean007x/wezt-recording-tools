@@ -82,6 +82,12 @@ int main() {
       CHECK(!err && t.find("1 edited") != std::string::npos);                       // the saved list reads back
       t = call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"from_s\":0,\"semitones\":1}],\"preview\":true}", &err);
       CHECK(!err && t.find("yes") != std::string::npos);                              // every note from 0 s on
+      t = call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"min_note\":\"C0\",\"semitones\":-12}],\"preview\":true}", &err);
+      CHECK(!err && t.find("yes") != std::string::npos);                              // every note above C0
+      t = call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"min_note\":0,\"max_note\":\"G9\",\"from_s\":0,\"semitones\":-12}],\"preview\":true}", &err); CHECK(!err);   // time and pitch together
+      call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"min_note\":\"G9\",\"semitones\":1}],\"preview\":true}", &err); CHECK(err);   // nothing that high
+      call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"min_note\":\"C5\",\"max_note\":\"C4\",\"semitones\":1}],\"preview\":true}", &err); CHECK(err);
+      call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"min_note\":\"banana\",\"semitones\":1}],\"preview\":true}", &err); CHECK(err);
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"from_s\":900,\"semitones\":1}],\"preview\":true}", &err); CHECK(err);   // no note there
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"from_s\":2,\"to_s\":1,\"semitones\":1}],\"preview\":true}", &err); CHECK(err);
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"semitones\":1}],\"preview\":true}", &err); CHECK(err);                  // neither note nor range

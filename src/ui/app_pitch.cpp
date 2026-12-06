@@ -117,6 +117,23 @@ void App::pitchSelectBox(double f0, double f1, double m0, double m1, bool additi
   pitchSel_ = hit.empty() ? -1 : *hit.rbegin();
 }
 
+static int selectIdx(std::set<int>& multi, int& sel, const std::vector<std::size_t>& idx, bool additive) {
+  if (!additive) multi.clear();
+  for (std::size_t i : idx) multi.insert(static_cast<int>(i));
+  if (!idx.empty() || !additive) sel = multi.empty() ? -1 : *multi.rbegin();
+  return static_cast<int>(idx.size());
+}
+
+int App::pitchSelectTimeRange(double fromS, double toS, bool additive) {
+  if (toS < fromS) std::swap(fromS, toS);
+  return selectIdx(pitchMulti_, pitchSel_, music::notesInTimeRange(pitchNotes_, session_->sampleRate(), fromS, toS), additive);
+}
+
+int App::pitchSelectPitchRange(double lo, double hi, bool additive) {
+  if (hi < lo) std::swap(lo, hi);
+  return selectIdx(pitchMulti_, pitchSel_, music::notesInPitchRange(pitchNotes_, lo, hi), additive);
+}
+
 void App::pitchSelectAll() {
   pitchMulti_.clear();
   for (std::size_t i = 0; i < pitchNotes_.size(); ++i) pitchMulti_.insert(static_cast<int>(i));
@@ -304,6 +321,13 @@ void App::drawPitchEditor() {
   if (ImGui::Button("Split note")) pitchEditorSplit(static_cast<std::size_t>(pitchSel_));
   ImGui::SetItemTooltip("Cuts the selected note in half; select a note by clicking it in the view");
   ImGui::SameLine(); if (ImGui::Button("Select all")) pitchSelectAll();
+  {  // select by time range (seconds from the clip start; an empty "to" means the end of the clip)
+    static float fromS = 0.f, toS = 0.f; static bool add = false;
+    ImGui::SetNextItemWidth(style::px(70.f)); ImGui::InputFloat("from s", &fromS, 0.f, 0.f, "%.2f");
+    ImGui::SameLine(); ImGui::SetNextItemWidth(style::px(70.f)); ImGui::InputFloat("to s", &toS, 0.f, 0.f, "%.2f");
+    ImGui::SameLine(); ImGui::Checkbox("add", &add);
+    ImGui::SameLine(); if (ImGui::Button("Select range")) pitchSelectTimeRange(fromS, toS > 0.f ? toS : 1e9, add);
+  }
   ImGui::SetItemTooltip("Ctrl+A");
   ImGui::SameLine(); if (ImGui::Button("Invert selection")) pitchInvertSelection();
   ImGui::SameLine(); if (ImGui::Button("Copy edits")) pitchCopyEdits(static_cast<std::size_t>(pitchSel_));

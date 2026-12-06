@@ -198,6 +198,22 @@ int main() {
     }
     CHECK(m[1].shift == 24 && m[1].straighten == 1 && m[1].gainDb == 12 && m[1].lengthRatio == 4);   // clamped
   }
+  {  // picking by time and pitch, note names
+    std::vector<PitchNote> n(3);
+    n[0].start = 0; n[0].end = 24000; n[0].midi = 60.2;
+    n[1].start = 24000; n[1].end = 48000; n[1].midi = 72.0;
+    n[2].start = 48000; n[2].end = 72000; n[2].midi = 71.6;     // rounds to 72
+    const double inf = 1e18;
+    CHECK(notesInTimeRange(n, SR, 0.6, inf).size() == 2 && notesInTimeRange(n, SR, 0.6, inf)[0] == 1);
+    CHECK(notesInTimeRange(n, SR, -inf, 0.4).size() == 1);
+    CHECK(notesInTimeRange(n, SR, 0.5, 0.5).size() == 0 || notesInTimeRange(n, SR, 0.5, 0.5).size() == 1);   // a point on a boundary: no crash
+    CHECK(notesInTimeRange(n, SR, 5, 6).empty());
+    CHECK(notesInPitchRange(n, 72, inf).size() == 2 && notesInPitchRange(n, -inf, 60).size() == 1 && notesInPitchRange(n, 61, 71).empty());
+    double m = 0;
+    CHECK(parseNoteName("C5", m) && m == 72 && parseNoteName("c#4", m) && m == 61 && parseNoteName("Bb3", m) && m == 58 && parseNoteName("A4", m) && m == 69);
+    CHECK(parseNoteName("60", m) && m == 60 && parseNoteName("-1", m) && m == -1);
+    CHECK(!parseNoteName("", m) && !parseNoteName("H4", m) && !parseNoteName("C", m) && !parseNoteName("C#x", m) && !parseNoteName("C99", m) && !parseNoteName("nan", m));
+  }
   if (g_fail == 0) std::puts("note edit tests passed");
   return g_fail ? 1 : 0;
 }

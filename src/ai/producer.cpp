@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <iterator>
+#include <limits>
 #include <fstream>
 #include <sstream>
 
@@ -319,12 +321,15 @@ Outcome Producer::editPitchNotes(const std::string& trackName, const std::vector
       if (e.note < 1 || e.note > static_cast<int>(notes.size())) return {false, "Note " + std::to_string(e.note) + " does not exist; notes are numbered 1 to " + std::to_string(notes.size()) + "."};
       targets.push_back(static_cast<std::size_t>(e.note - 1));
     } else {
-      if (!e.fromS && !e.toS) return {false, "Each edit needs a note number, or from_s and/or to_s to pick the notes by time."};
-      if ((e.fromS && !std::isfinite(*e.fromS)) || (e.toS && !std::isfinite(*e.toS))) return {false, "from_s and to_s must be numbers."};
-      const double lo = e.fromS ? *e.fromS : -1e18, hi = e.toS ? *e.toS : 1e18;
+      if (!e.fromS && !e.toS && !e.minMidi && !e.maxMidi) return {false, "Each edit needs a note number, or from_s/to_s (time) and/or min_note/max_note (pitch) to pick the notes."};
+      for (const auto* v : {&e.fromS, &e.toS, &e.minMidi, &e.maxMidi}) if (*v && !std::isfinite(**v)) return {false, "Ranges must be numbers."};
+      const double inf = std::numeric_limits<double>::infinity();
+      const double lo = e.fromS ? *e.fromS : -inf, hi = e.toS ? *e.toS : inf, plo = e.minMidi ? *e.minMidi : -inf, phi = e.maxMidi ? *e.maxMidi : inf;
       if (hi < lo) return {false, "to_s is before from_s."};
-      for (std::size_t i = 0; i < notes.size(); ++i) if (notes[i].end / rate > lo && notes[i].start / rate < hi) targets.push_back(i);   // every note the range touches
-      if (targets.empty()) return {false, "No note lies between those times; use analyze_pitch_notes to see where the notes are."};
+      if (phi < plo) return {false, "max_note is below min_note."};
+      const auto byTime = music::notesInTimeRange(notes, rate, lo, hi), byPitch = music::notesInPitchRange(notes, plo, phi);
+      std::set_intersection(byTime.begin(), byTime.end(), byPitch.begin(), byPitch.end(), std::back_inserter(targets));   // both ranges must hold
+      if (targets.empty()) return {false, "No note matches that time and pitch range; use analyze_pitch_notes to see the notes."};
     }
     if (!finite(e.semitones) || !finite(e.straighten) || !finite(e.gainDb) || !finite(e.moveMs) || !finite(e.lengthRatio)) return {false, "Edit values must be numbers."};
     for (std::size_t ti : targets) {

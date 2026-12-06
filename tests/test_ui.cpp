@@ -1042,6 +1042,16 @@ int main() {
       CHECK(app.pitchEditorImportCsv(csv) && !app.pitchCsvWarnings().empty() && std::fabs(app.pitchNotes()[0].shift - 1) < 0.01);
       app.pitchEditorReset();
       CHECK(!app.pitchEditorImportCsv("/nonexistent_dir_x/none.csv"));
+      {  // select by time and by pitch range
+        const auto& N = app.pitchNotes();
+        CHECK(app.pitchSelectTimeRange(0, 1e9) == 3 && app.pitchSelection().size() == 3);
+        CHECK(app.pitchSelectTimeRange(1e8, 1e9) == 0 && app.pitchSelection().empty() && app.pitchSelected() == -1);   // nothing there: selection cleared
+        CHECK(app.pitchSelectPitchRange(std::round(N[2].midi), std::round(N[2].midi)) >= 1 && app.pitchSelection().count(2) == 1);
+        const std::size_t before = app.pitchSelection().size();
+        CHECK(app.pitchSelectPitchRange(std::round(N[0].midi), std::round(N[0].midi), true) >= 1 && app.pitchSelection().size() >= before);   // add keeps the old ones
+        CHECK(app.pitchSelectPitchRange(std::round(N[2].midi), std::round(N[2].midi) - 1) >= 1);                          // swapped ends still work
+        app.pitchSelect(-1);
+      }
       CHECK(!app.pitchEditorExportCsv("/nonexistent_dir_x/e.csv"));
       std::remove(csv.c_str());
       app.pitchEditorReset();

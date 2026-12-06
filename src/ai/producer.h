@@ -56,7 +56,7 @@ class Producer {
   // Pitch Editor (music/note_edit.h) on one clip of a track holding ONE voice or instrument: analyze lists the notes (numbered from 1); edit
   // applies changes to some of them (and/or snaps to a key) and replaces the clip's audio with a new file. Analyze first; edit refuses if the
   // clip changed since. `clip` counts from 1 in timeline order.
-  struct PitchEdit { int note = 0; std::optional<double> fromS, toS; std::optional<double> semitones, straighten, gainDb, moveMs, lengthRatio; };
+  struct PitchEdit { int note = 0; std::optional<double> fromS, toS, minMidi, maxMidi; std::optional<double> semitones, straighten, gainDb, moveMs, lengthRatio; };
   Outcome analyzePitchNotes(const std::string& track, int clip = 1);
   Outcome editPitchNotes(const std::string& track, const std::vector<PitchEdit>& edits, const std::string& snapKey = {}, double snapStrength = 1.0, bool snapSemitones = false, const std::string& editsCsv = {}, bool preview = false);
   // Timeline interchange. Export writes `outFile` (a full path chosen by the caller): OTIO holds every track, EDL one track (by name).
