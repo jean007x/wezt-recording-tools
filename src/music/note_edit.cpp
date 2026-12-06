@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <sstream>
 
 #include "music/audio_to_midi.h"
 #include "music/psola.h"
@@ -263,6 +265,43 @@ std::string pitchEditsToCsv(const std::vector<PitchNote>& notes, double sampleRa
     out += b;
   }
   return out;
+}
+
+bool pitchEditsFromCsv(const std::string& csv, double sampleRate, std::vector<PitchNote>& notes, std::string* err) {
+  auto fail = [&](const std::string& m) { if (err) *err = m; return false; };
+  std::istringstream in(csv);
+  std::string line;
+  if (!std::getline(in, line) || line.rfind("note,start_s,end_s,", 0) != 0) return fail("This is not a Pitch Editor edit list (the first line should start with note,start_s,end_s).");
+  const double sr = sampleRate > 0 ? sampleRate : 1.0;
+  auto out = notes;
+  int lineNo = 1;
+  while (std::getline(in, line)) {
+    ++lineNo;
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    if (line.empty()) continue;
+    std::vector<std::string> f;
+    std::stringstream ls(line);
+    for (std::string c; std::getline(ls, c, ',');) f.push_back(c);
+    if (f.size() < 11) return fail("Line " + std::to_string(lineNo) + " has too few columns.");
+    char* e = nullptr;
+    const long idx = std::strtol(f[0].c_str(), &e, 10);
+    if (*e || idx < 1 || idx > static_cast<long>(out.size())) return fail("Line " + std::to_string(lineNo) + ": note " + f[0] + " does not exist (the clip has " + std::to_string(out.size()) + " notes).");
+    double v[5];
+    for (int k = 0; k < 5; ++k) {
+      const std::string& t = f[k == 0 ? 5 : k + 6];   // shift_semitones(5), straighten(7), gain_db(8), move_ms(9), length_ratio(10)
+      v[k] = std::strtod(t.c_str(), &e);
+      if (t.empty() || *e || !std::isfinite(v[k])) return fail("Line " + std::to_string(lineNo) + ": \"" + t + "\" is not a number.");
+    }
+    PitchNote& n = out[static_cast<std::size_t>(idx - 1)];
+    n.shift = std::clamp(v[0], -24.0, 24.0);
+    n.straighten = std::clamp(v[1], 0.0, 1.0);
+    n.gainDb = std::clamp(v[2], -24.0, 12.0);
+    const long long lo = -static_cast<long long>(n.start);
+    n.moveFrames = std::max(lo, static_cast<long long>(std::llround(v[3] * 0.001 * sr)));
+    n.lengthRatio = std::clamp(v[4], 0.25, 4.0);
+  }
+  notes = std::move(out);
+  return true;
 }
 
 }  // namespace wezt::music

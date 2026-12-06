@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <sstream>
 
 #include "ai/audio_file.h"
@@ -125,7 +126,7 @@ Value Server::toolList() const {
       {"analyze_pitch_notes", "Pitch Editor, step 1: cut one clip of a track holding ONE voice or instrument (one note at a time, no chords) into notes and list them, numbered from 1, with pitch and time. Needed before edit_pitch_notes.",
        {{"track", "string", "track name"}, {"clip", "integer", "which clip of the track, counted from 1 in time order (default 1)"}}, {"track"}},
       {"edit_pitch_notes", "Pitch Editor, step 2: change notes found by analyze_pitch_notes, and/or snap them to a key. Formants are kept; the clip gets a new audio file and the original is kept. Each edit is {note, semitones, straighten (0..1), gain_db, move_ms, length_ratio (0.25..4)}; leave out what should not change. Snap happens first, explicit edits override it.",
-       {{"track", "string", "track name"}, {"edits", "array", "list of {note, semitones, straighten, gain_db, move_ms, length_ratio}"}, {"snap_key", "string", "snap every note to this key, e.g. 'C major' or 'A minor'"}, {"snap_semitones", "boolean", "snap to the nearest semitone instead of a key"}, {"snap_strength", "number", "0..1, default 1"}}, {"track"}},
+       {{"track", "string", "track name"}, {"edits", "array", "list of {note, semitones, straighten, gain_db, move_ms, length_ratio}"}, {"snap_key", "string", "snap every note to this key, e.g. 'C major' or 'A minor'"}, {"snap_semitones", "boolean", "snap to the nearest semitone instead of a key"}, {"snap_strength", "number", "0..1, default 1"}, {"edits_csv", "string", "a .csv edit list in the work folder (as written by the Pitch Editor's Export edit list) to load first"}, {"preview", "boolean", "true: change nothing and return the resulting edit list as CSV text, to review before applying"}}, {"track"}},
       {"export_timeline", "Write the arrangement for other editors: OpenTimelineIO (.otio, all tracks, sample accurate) or a CMX3600 EDL (.edl, one track, rounded to frames). Written inside the work folder.",
        {{"format", "string", "otio or edl"}, {"file", "string", "output file name in the work folder"}, {"track", "string", "EDL only: the track to export"}, {"fps", "integer", "EDL only: 24, 25 or 30 (non-drop), default 25"}}, {"format", "file"}},
       {"import_timeline", "Add the tracks of an OpenTimelineIO or EDL file as new tracks. Media is found by path, then by file name in the work folder; missing media becomes silent offline clips. The file must be in the work folder.",
@@ -329,7 +330,14 @@ Value Server::callTool(const std::string& name, const Value& a, bool& isErr) {
         edits.push_back(pe);
       }
     }
-    return outcome(producer_->editPitchNotes(a.getString("track"), edits, a.getString("snap_key"), a.getNumber("snap_strength", 1.0), a.getBool("snap_semitones")));
+    std::string csv;
+    if (!a.getString("edits_csv").empty()) {
+      std::string e; const std::string in = resolveIn2(a.getString("edits_csv"), ".csv", e);
+      if (in.empty()) return err(e);
+      std::ifstream f(in, std::ios::binary); std::ostringstream ss; ss << f.rdbuf(); csv = ss.str();
+      if (csv.empty()) return err("The edit list is empty.");
+    }
+    return outcome(producer_->editPitchNotes(a.getString("track"), edits, a.getString("snap_key"), a.getNumber("snap_strength", 1.0), a.getBool("snap_semitones"), csv, a.getBool("preview")));
   }
   if (name == "export_timeline") {
     std::string e; const std::string out = resolveOut(a.getString("file"), e);

@@ -31,7 +31,7 @@ A grey outline in the view marks where an edited note was.
 
 ## 5. Listen, then apply
 - **Preview** plays the edited clip (as mono) on a temporary track. Nothing is changed. Press again to stop.
-- **Export edit list** saves a CSV with one row per note: start and end (seconds from the clip start), detected note and Hz, pitch shift, target note, straighten, level in dB, move in ms, length ratio, and whether the note is edited. *Export edited notes only* leaves out untouched notes. The edit list is a record to read; there is no import.
+- **Export edit list** saves a CSV with one row per note: start and end (seconds from the clip start), detected note and Hz, pitch shift, target note, straighten, level in dB, move in ms, length ratio, and whether the note is edited. *Export edited notes only* leaves out untouched notes. *Import edit list* reads such a file back onto the analyzed notes of a clip (matched by note number; it is one undo step in the editor). It does not check that the file belongs to this clip, so analyze the same clip first. Claude can do the same with `edit_pitch_notes` (`edits_csv`) and can read the result first with `preview`.
 - **Apply** writes a new audio file and puts it in the clip's place. The original file stays. Apply is one undo step in the project (Edit > Undo).
 
 ## Limits to know

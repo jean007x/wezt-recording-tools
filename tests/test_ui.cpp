@@ -1031,6 +1031,11 @@ int main() {
       CHECK(app.pitchEditorExportCsv(csv, true));
       std::ifstream in2(csv); std::string some((std::istreambuf_iterator<char>(in2)), {});
       CHECK(std::count(some.begin(), some.end(), '\n') == 2 && some.find(",yes") != std::string::npos);
+      app.pitchEditorReset();
+      CHECK(app.pitchNotes()[1].shift == 0);
+      CHECK(app.pitchEditorImportCsv(csv) && std::fabs(app.pitchNotes()[1].shift - 2) < 0.01);   // the saved edit comes back
+      CHECK(app.pitchEditorUndo() && app.pitchNotes()[1].shift == 0);
+      CHECK(!app.pitchEditorImportCsv("/nonexistent_dir_x/none.csv"));
       CHECK(!app.pitchEditorExportCsv("/nonexistent_dir_x/e.csv"));
       std::remove(csv.c_str());
       app.pitchEditorReset();

@@ -51,4 +51,9 @@ AudioBuffer applyPitchNotes(const AudioBuffer& audio, double sampleRate, const s
 // note name, straighten, level in dB, move in ms, length ratio and whether the note is edited at all. onlyEdited leaves out untouched notes.
 std::string pitchEditsToCsv(const std::vector<PitchNote>& notes, double sampleRate, bool onlyEdited = false);
 
+// Reads an edit list written by pitchEditsToCsv back onto already analyzed notes (matched by the note number in the first column). Takes shift,
+// straighten, level, move and length; rows missing from the file leave their note alone. Returns false with a message when the text is not an
+// edit list, a number is bad, or a note number does not exist; the notes are then unchanged. Values are limited like the editor limits them.
+bool pitchEditsFromCsv(const std::string& csv, double sampleRate, std::vector<PitchNote>& notes, std::string* err = nullptr);
+
 }  // namespace wezt::music

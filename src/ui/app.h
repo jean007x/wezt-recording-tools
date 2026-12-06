@@ -235,6 +235,7 @@ class App {
   bool editPitchOfSelection();      // the clip menu's "Edit pitch of notes...": opens the Pitch Editor and analyzes the selected clip
   bool previewPitchEdit(bool on);   // plays the edited clip on a throwaway track (sentinel 96) until stopped
   bool pitchEditorApply();
+  bool pitchEditorImportCsv(const std::string& path);   // loads an exported edit list onto the analyzed notes (one undo step in the editor)
   bool pitchEditorExportCsv(const std::string& path, bool onlyEdited = false);   // the edit list, one row per note (see music::pitchEditsToCsv)
   // ---- Interchange: OpenTimelineIO (all tracks, sample accurate) and CMX3600 EDL (one track, frame accurate). Imports add new tracks; media is found
   // by path, then by file name in the project audio folder, sound folders and partner folders; what is not found becomes an offline clip.

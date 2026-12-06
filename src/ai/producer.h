@@ -58,7 +58,7 @@ class Producer {
   // clip changed since. `clip` counts from 1 in timeline order.
   struct PitchEdit { int note = 0; std::optional<double> semitones, straighten, gainDb, moveMs, lengthRatio; };
   Outcome analyzePitchNotes(const std::string& track, int clip = 1);
-  Outcome editPitchNotes(const std::string& track, const std::vector<PitchEdit>& edits, const std::string& snapKey = {}, double snapStrength = 1.0, bool snapSemitones = false);
+  Outcome editPitchNotes(const std::string& track, const std::vector<PitchEdit>& edits, const std::string& snapKey = {}, double snapStrength = 1.0, bool snapSemitones = false, const std::string& editsCsv = {}, bool preview = false);
   // Timeline interchange. Export writes `outFile` (a full path chosen by the caller): OTIO holds every track, EDL one track (by name).
   // Import adds new tracks from the file; media is looked up by path, then by name in the work folder.
   Outcome exportTimeline(const std::string& format, const std::string& outFile, const std::string& track = {}, int fps = 25);

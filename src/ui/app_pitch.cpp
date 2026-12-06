@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <sstream>
 
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
@@ -265,6 +266,20 @@ bool App::pitchEditorExportCsv(const std::string& path, bool onlyEdited) {
   return true;
 }
 
+bool App::pitchEditorImportCsv(const std::string& path) {
+  if (pitchNotes_.empty()) { setStatus("Analyze a clip first"); return false; }
+  std::ifstream f(path, std::ios::binary);
+  if (!f) { setStatus("Could not read " + path); return false; }
+  std::ostringstream ss; ss << f.rdbuf();
+  std::string e;
+  auto notes = pitchNotes_;
+  if (!music::pitchEditsFromCsv(ss.str(), session_->sampleRate(), notes, &e)) { setStatus(e); return false; }
+  pitchNotes_ = std::move(notes);
+  pitchEditorCommit();
+  setStatus("Loaded the edit list from " + path);
+  return true;
+}
+
 void App::drawPitchEditor() {
   ImGui::TextWrapped("Edits single notes of a monophonic clip (one voice or instrument at a time): pitch, drift and vibrato, level, position in time and length. Select a clip, press Analyze, edit, then Apply. A new file is written; the original stays.");
   if (ImGui::Button("Analyze selected clip")) pitchEditorAnalyze();
@@ -302,6 +317,7 @@ void App::drawPitchEditor() {
   ImGui::BeginDisabled(pitchNotes_.empty() || pitchCsvPath_.empty());
   if (ImGui::Button("Export edit list")) pitchEditorExportCsv(pitchCsvPath_);
   ImGui::SameLine(); if (ImGui::Button("Export edited notes only")) pitchEditorExportCsv(pitchCsvPath_, true);
+  ImGui::SameLine(); if (ImGui::Button("Import edit list")) pitchEditorImportCsv(pitchCsvPath_);
   ImGui::EndDisabled();
   ImGui::EndDisabled();
   if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) pitchFocusFrame_ = ImGui::GetFrameCount();   // Ctrl+Z, Ctrl+Shift+Z and Delete act here while this window has focus

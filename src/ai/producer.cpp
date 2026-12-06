@@ -288,7 +288,7 @@ Outcome Producer::analyzePitchNotes(const std::string& trackName, int clipNumber
   return {true, o.str()};
 }
 
-Outcome Producer::editPitchNotes(const std::string& trackName, const std::vector<PitchEdit>& edits, const std::string& snapKey, double snapStrength, bool snapSemitones) {
+Outcome Producer::editPitchNotes(const std::string& trackName, const std::vector<PitchEdit>& edits, const std::string& snapKey, double snapStrength, bool snapSemitones, const std::string& editsCsv, bool preview) {
   const TrackId t = trackByName(trackName);
   if (t < 0) return {false, "I could not find a track called \"" + trackName + "\"."};
   if (pitchNotes_.empty() || pitchTrack_ != t) return {false, "Analyze this track's clip first (analyze_pitch_notes), then edit its notes."};
@@ -308,6 +308,7 @@ Outcome Producer::editPitchNotes(const std::string& trackName, const std::vector
     }
   }
   const double rate = s_.sampleRate();
+  if (!editsCsv.empty()) { std::string ce; if (!music::pitchEditsFromCsv(editsCsv, rate, notes, &ce)) return {false, ce}; }
   auto finite = [](const std::optional<double>& v) { return !v || std::isfinite(*v); };
   for (const auto& e : edits) {
     if (e.note < 1 || e.note > static_cast<int>(notes.size())) return {false, "Note " + std::to_string(e.note) + " does not exist; notes are numbered 1 to " + std::to_string(notes.size()) + "."};
@@ -325,6 +326,7 @@ Outcome Producer::editPitchNotes(const std::string& trackName, const std::vector
   int changed = 0;
   for (const auto& n : notes) if (std::fabs(n.shift) >= 0.005 || n.straighten > 0 || std::fabs(n.gainDb) >= 0.005 || n.moveFrames != 0 || std::fabs(n.lengthRatio - 1.0) > 1e-3) ++changed;
   if (changed == 0) return {false, "Nothing to change: give at least one edit or a snap."};
+  if (preview) return {true, "Preview only; nothing was changed. This is the edit list that would be applied (" + std::to_string(changed) + " edited note(s)):\n" + music::pitchEditsToCsv(notes, rate)};
   std::string err;
   if (!s_.processClip(t, pitchClip_, "pitch", [&](AudioBuffer& b, double sr, std::string*) { b = music::applyPitchNotes(b, sr, notes); return true; }, &err)) return {false, "Could not edit: " + err};
   pitchNotes_.clear();                                            // the clip is new audio now: analyze again for further edits

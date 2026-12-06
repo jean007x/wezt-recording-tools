@@ -171,6 +171,24 @@ int main() {
     CHECK(some.find("C4,261") == std::string::npos && some.find("E4") != std::string::npos);
     CHECK(pitchEditsToCsv({}, SR).find('\n') == pitchEditsToCsv({}, SR).size() - 1);   // header only
   }
+  {  // CSV round trip
+    std::vector<PitchNote> n(2);
+    n[0].start = 0; n[0].end = 24000; n[0].midi = 60; n[0].hz = 261.63;
+    n[1].start = 24000; n[1].end = 48000; n[1].midi = 62; n[1].hz = 293.66; n[1].shift = -1.5; n[1].straighten = 0.5; n[1].gainDb = 4; n[1].moveFrames = 480; n[1].lengthRatio = 1.25;
+    const std::string csv = pitchEditsToCsv(n, SR);
+    std::vector<PitchNote> m(2); m[0].start = 0; m[1].start = 24000; m[0].shift = 3;
+    std::string e;
+    CHECK(pitchEditsFromCsv(csv, SR, m, &e));
+    CHECK(m[0].shift == 0 && std::fabs(m[1].shift + 1.5) < 1e-9 && std::fabs(m[1].straighten - 0.5) < 1e-9 && std::fabs(m[1].gainDb - 4) < 1e-9);
+    CHECK(m[1].moveFrames == 480 && std::fabs(m[1].lengthRatio - 1.25) < 1e-9);
+    auto keep = m;
+    CHECK(!pitchEditsFromCsv("hello\n", SR, m, &e) && !e.empty());
+    CHECK(!pitchEditsFromCsv(csv + "9,0,0,C4,1,1,C4,0,0,0,1,yes\n", SR, m, &e));      // note 9 does not exist
+    CHECK(!pitchEditsFromCsv(csv + "1,0,0,C4,1,abc,C4,0,0,0,1,yes\n", SR, m, &e));    // not a number
+    CHECK(m[1].shift == keep[1].shift && m[0].shift == keep[0].shift);                  // unchanged on failure
+    CHECK(pitchEditsFromCsv("note,start_s,end_s,a,b,c,d,e,f,g,h,i\n2,0,0,D4,1,99,E4,5,50,0,9,yes\r\n", SR, m, &e));
+    CHECK(m[1].shift == 24 && m[1].straighten == 1 && m[1].gainDb == 12 && m[1].lengthRatio == 4);   // clamped
+  }
   if (g_fail == 0) std::puts("note edit tests passed");
   return g_fail ? 1 : 0;
 }

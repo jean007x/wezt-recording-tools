@@ -75,6 +75,13 @@ int main() {
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"note\":9999,\"semitones\":1}]}", &err); CHECK(err);
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"snap_key\":\"H# nonsense\"}", &err); CHECK(err);
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[]}", &err); CHECK(err);   // nothing to do
+      t = call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"note\":1,\"semitones\":2}],\"preview\":true}", &err);
+      CHECK(!err && t.find("note,start_s") != std::string::npos && t.find("nothing was changed") != std::string::npos);
+      { std::ofstream c(fs::path(dir) / "out" / "e.csv"); c << t.substr(t.find("note,start_s")); }
+      t = call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits_csv\":\"out/e.csv\",\"preview\":true}", &err);
+      CHECK(!err && t.find("1 edited") != std::string::npos);                       // the saved list reads back
+      call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits_csv\":\"out/nope.csv\"}", &err); CHECK(err);
+      call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits_csv\":\"out/s.otio\"}", &err); CHECK(err);   // wrong kind of file
       t = call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"note\":1,\"semitones\":2,\"gain_db\":-3}],\"snap_key\":\"A minor\",\"snap_strength\":0.5}", &err);
       CHECK(!err);
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"note\":1,\"semitones\":2}]}", &err); CHECK(err);   // must analyze again
