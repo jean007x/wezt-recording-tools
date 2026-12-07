@@ -1119,6 +1119,14 @@ int main() {
             }
             // the clip selected is the analyzed one: refused
             CHECK(!app.pitchCopySelectionToSelectedClip("verse"));
+            {  // the clip menu lists the clip's saved selections, and picking one opens the editor on it
+              const auto list = app.selectedClipPitchSelections();
+              CHECK(list.size() == app.pitchSavedSelections().size() && !list.empty());
+              CHECK(list[0].first == app.pitchSavedSelections()[0] && list[0].second >= 1);
+              app.pitchSelect(-1);
+              CHECK(app.pitchOpenSelection("verse") && app.pitchSelection().count(1) == 1);   // analyzed again, the group selected
+              CHECK(!app.pitchOpenSelection("no such group"));
+            }
             CHECK(app.pitchDeleteSelection("verse"));
           }
           CHECK(app.pitchSavedNotes("chorus").size() == 2 && app.pitchSavedNotes("chorus").count(0) == 1 && app.pitchSavedNotes("chorus").count(2) == 1);   // what hovering outlines

@@ -1043,6 +1043,10 @@ void App::drawEdit() {
     if (ImGui::MenuItem("Delete clip")) execute(Command::DeleteSelection);
     ImGui::Separator();
     if (ImGui::MenuItem("Edit pitch of notes...", nullptr, false, selClip_ >= 0)) editPitchOfSelection();
+    if (const auto sels = selectedClipPitchSelections(); !sels.empty() && ImGui::BeginMenu("Pitch selections")) {   // the groups saved in the Pitch Editor for this clip
+      for (const auto& [nm, count] : sels) if (ImGui::MenuItem((nm + "  (" + std::to_string(count) + " notes)").c_str())) pitchOpenSelection(nm);
+      ImGui::EndMenu();
+    }
     ImGui::EndPopup();
   }
   if (vis.empty()) { ImGui::SetCursorScreenPos(ImVec2(origin.x + 20, origin.y + rulerH + 30)); ImGui::TextDisabled("No tracks. Press + to add one."); }

@@ -310,6 +310,19 @@ bool App::pitchKeysActive() const { return !pitchNotes_.empty() && ImGui::GetFra
 
 void App::pitchEditorReset() { for (auto& n : pitchNotes_) { n.shift = 0; n.straighten = 0; n.gainDb = 0; n.moveFrames = 0; n.lengthRatio = 1.0; } pitchEditorCommit(); }
 
+std::vector<std::pair<std::string, int>> App::selectedClipPitchSelections() const {
+  std::vector<std::pair<std::string, int>> r;
+  if (selClip_ < 0) return r;
+  const auto sets = session_->clipNoteSets(selTrack_, selClip_);
+  for (const auto& nm : session_->clipNoteSetNames(selTrack_, selClip_)) { const auto it = sets.find(nm); if (it != sets.end()) r.emplace_back(nm, static_cast<int>(it->second.size())); }
+  return r;
+}
+
+bool App::pitchOpenSelection(const std::string& name) {
+  if (!editPitchOfSelection()) return false;     // analyzes the selected clip (and says why when it cannot)
+  return pitchRecallSelection(name) >= 0;
+}
+
 bool App::editPitchOfSelection() {
   if (selClip_ < 0) { setStatus("Select an audio clip first"); return false; }
   openExtension("pitch");

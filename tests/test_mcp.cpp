@@ -1,7 +1,9 @@
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <string>
 
 #include "io/wav.h"
@@ -144,6 +146,43 @@ int main() {
         call(s, "copy_pitch_selection", "{\"track\":\"Melody\",\"name\":\"nope\",\"to_clip\":1}", &err); CHECK(err);
         call(s, "copy_pitch_selection", "{\"track\":\"Melody\",\"name\":\"nope\",\"to_clip\":99}", &err); CHECK(err);
         call(s, "copy_pitch_selection", "{\"track\":\"Nope\",\"name\":\"x\",\"to_clip\":1}", &err); CHECK(err);
+      }
+      {  // copy a selection to a second clip that plays the same audio from a later point of the file, and check it lands on the same notes
+        const auto ids = s.session().trackIds();
+        wezt::session::TrackId mel = -1;
+        for (auto id : ids) if (s.session().track(id)->name == "Melody") mel = id;
+        const auto pl = s.session().track(mel)->source->playlist();
+        CHECK(mel >= 0 && !pl.empty() && pl[0].audio);
+        if (mel >= 0 && !pl.empty() && pl[0].audio) {
+          const std::int64_t cut = 10000;                                    // frames of the file the second clip leaves out
+          auto take = pl[0];
+          take.noteSets.clear(); take.noteSetOrder.clear();
+          take.offset = pl[0].offset + cut; take.start = pl[0].start + cut; take.length = pl[0].length - cut;   // same place on the timeline
+          const auto tk = s.session().addTrack("Take2");
+          const int cid = s.session().addClip(tk, take);
+          CHECK(cid >= 0);
+          call(s, "analyze_pitch_notes", "{\"track\":\"Melody\"}", &err);
+          t = call(s, "save_pitch_selection", "{\"track\":\"Melody\",\"name\":\"mid\",\"notes\":[5,6]}", &err); CHECK(!err);
+          auto rowsOf = [&](const std::string& csv) { std::vector<std::pair<double, std::string>> r; std::istringstream in(csv); std::string ln; std::getline(in, ln);
+            while (std::getline(in, ln)) { if (ln.find(",yes,") == std::string::npos && ln.find(",yes") != ln.size() - 4) continue; r.emplace_back(std::strtod(ln.substr(ln.find(',') + 1).c_str(), nullptr), ln); } return r; };
+          t = call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"selection\":\"mid\",\"semitones\":1}],\"preview\":true}", &err);
+          CHECK(!err);
+          const auto orig = rowsOf(t.substr(t.find("note,start_s")));
+          CHECK(orig.size() == 2);
+          call(s, "copy_pitch_selection", "{\"track\":\"Melody\",\"name\":\"mid\",\"to_track\":\"Take2\",\"to_clip\":1}", &err);
+          CHECK(!err);
+          call(s, "copy_pitch_selection", "{\"track\":\"Melody\",\"name\":\"mid\",\"to_track\":\"Take2\",\"to_clip\":1}", &err); CHECK(err);                       // name now taken there
+          call(s, "copy_pitch_selection", "{\"track\":\"Melody\",\"name\":\"mid\",\"to_track\":\"Melody\",\"to_clip\":1,\"new_name\":\"x\"}", &err); CHECK(err);   // the same clip
+          call(s, "analyze_pitch_notes", "{\"track\":\"Take2\"}", &err); CHECK(!err);
+          t = call(s, "edit_pitch_notes", "{\"track\":\"Take2\",\"edits\":[{\"selection\":\"mid\",\"semitones\":1}],\"preview\":true}", &err);
+          CHECK(!err);
+          const auto copied = rowsOf(t.substr(t.find("note,start_s")));
+          CHECK(copied.size() == 2);
+          if (copied.size() == 2 && orig.size() == 2)   // times are from each clip's start: the second clip starts `cut` frames later, so its notes are earlier by that much
+            for (int i = 0; i < 2; ++i) CHECK(std::fabs((orig[static_cast<std::size_t>(i)].first - cut / 22050.0) - copied[static_cast<std::size_t>(i)].first) < 0.06);
+          s.session().removeTrack(tk);
+          call(s, "save_pitch_selection", "{\"track\":\"Melody\",\"name\":\"mid\",\"delete\":true}", &err);
+        }
       }
       call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"selection\":\"nothing\",\"semitones\":1}],\"preview\":true}", &err); CHECK(err);   // no such selection
       {  // a selection saved on the clip (as the editor does) picks its notes

@@ -238,6 +238,9 @@ class App {
   std::vector<std::string> pitchSavedSelections() const;   // in the user's order
   int pitchImportSelectionsFromCsv(const std::string& path);   // recreates the groups named in an edit list's selection column on the clip (names that exist are kept); how many added, -1 on a bad file
   bool pitchCopySelectionToSelectedClip(const std::string& name);   // to the clip selected in the edit view, matched by place on the timeline
+  // The saved Pitch Editor selections of the clip selected in the edit view (name and how many notes it was saved with), in order; the clip menu lists them.
+  std::vector<std::pair<std::string, int>> selectedClipPitchSelections() const;
+  bool pitchOpenSelection(const std::string& name);   // opens the Pitch Editor on the selected clip, analyzes it and selects that saved group
   bool pitchRenameSelection(const std::string& from, const std::string& to);
   bool pitchMoveSelection(const std::string& name, int step);   // -1 one place earlier, +1 one place later
   std::vector<std::string> pitchSelectionLabels() const;       // per note: the saved selections it belongs to (the CSV's selection column)
