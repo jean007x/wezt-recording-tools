@@ -713,6 +713,15 @@ void App::drawEdit() {
           }
         }
       }
+      if (!c.noteSets.empty() && !dragged) {   // saved Pitch Editor selections: one thin coloured row per selection along the bottom of the clip
+        static const ImU32 kBand[] = {IM_COL32(255, 196, 60, 220), IM_COL32(90, 200, 255, 220), IM_COL32(255, 110, 150, 220), IM_COL32(130, 230, 130, 220), IM_COL32(190, 140, 255, 220), IM_COL32(255, 150, 70, 220)};
+        const float rowH = style::px(3.f);
+        for (const auto& bd : clipSelectionBands(c)) {
+          if (bd.row >= 6) continue;
+          const float y1 = c1.y - 2.f - static_cast<float>(bd.row) * (rowH + 1.f);
+          dl->AddRectFilled(ImVec2(std::max(frameToX(bd.start), a.x), y1 - rowH), ImVec2(std::min(frameToX(bd.end), b.x), y1), kBand[bd.row % 6]);
+        }
+      }
       if (dragged && trimMode_ == TrimMode::Loop) {   // Loop trim in progress: the repeats the release will make
         const bool startEdge = dragKind_ == 2;
         const std::int64_t gain = startEdge ? c.start - trimPreview_ : trimPreview_ - (c.start + c.length);
@@ -1044,7 +1053,17 @@ void App::drawEdit() {
     ImGui::Separator();
     if (ImGui::MenuItem("Edit pitch of notes...", nullptr, false, selClip_ >= 0)) editPitchOfSelection();
     if (const auto sels = selectedClipPitchSelections(); !sels.empty() && ImGui::BeginMenu("Pitch selections")) {   // the groups saved in the Pitch Editor for this clip
-      for (const auto& [nm, count] : sels) if (ImGui::MenuItem((nm + "  (" + std::to_string(count) + " notes)").c_str())) pitchOpenSelection(nm);
+      static std::string renameTo;
+      std::string drop;
+      for (const auto& [nm, count] : sels) {
+        if (!ImGui::BeginMenu((nm + "  (" + std::to_string(count) + " notes)").c_str())) continue;
+        if (ImGui::MenuItem("Open in the Pitch Editor")) pitchOpenSelection(nm);
+        ImGui::SetNextItemWidth(style::px(150.f)); ImGui::InputText("new name", &renameTo);
+        if (ImGui::MenuItem("Rename") && renameSelectedClipSelection(nm, renameTo)) renameTo.clear();
+        if (ImGui::MenuItem("Delete")) drop = nm;
+        ImGui::EndMenu();
+      }
+      if (!drop.empty()) deleteSelectedClipSelection(drop);
       ImGui::EndMenu();
     }
     ImGui::EndPopup();

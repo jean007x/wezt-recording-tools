@@ -240,6 +240,12 @@ class App {
   bool pitchCopySelectionToSelectedClip(const std::string& name);   // to the clip selected in the edit view, matched by place on the timeline
   // The saved Pitch Editor selections of the clip selected in the edit view (name and how many notes it was saved with), in order; the clip menu lists them.
   std::vector<std::pair<std::string, int>> selectedClipPitchSelections() const;
+  bool renameSelectedClipSelection(const std::string& from, const std::string& to);   // from the clip menu: no Pitch Editor needed
+  bool deleteSelectedClipSelection(const std::string& name);
+  // Where a clip's saved selections sit on the timeline: one band per saved span (row = the selection's place in the user's order), in timeline frames
+  // and clipped to the part of the clip that plays. Drawn as thin bars at the bottom of the clip in the edit view.
+  struct SelectionBand { int row; std::int64_t start, end; };
+  static std::vector<SelectionBand> clipSelectionBands(const session::Clip& c);
   bool pitchOpenSelection(const std::string& name);   // opens the Pitch Editor on the selected clip, analyzes it and selects that saved group
   bool pitchRenameSelection(const std::string& from, const std::string& to);
   bool pitchMoveSelection(const std::string& name, int step);   // -1 one place earlier, +1 one place later

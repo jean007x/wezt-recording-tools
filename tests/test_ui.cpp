@@ -1126,6 +1126,15 @@ int main() {
               app.pitchSelect(-1);
               CHECK(app.pitchOpenSelection("verse") && app.pitchSelection().count(1) == 1);   // analyzed again, the group selected
               CHECK(!app.pitchOpenSelection("no such group"));
+              // manage from the clip menu: rename keeps the place and the notes; delete removes it; refusals leave things as they were
+              const auto before = app.selectedClipPitchSelections();
+              CHECK(app.renameSelectedClipSelection("verse", "verse 2") && app.selectedClipPitchSelections().size() == before.size());
+              bool found = false; for (const auto& kv : app.selectedClipPitchSelections()) if (kv.first == "verse 2") found = true;
+              CHECK(found && app.pitchRecallSelection("verse 2") == 1);
+              CHECK(!app.renameSelectedClipSelection("verse 2", "") && !app.renameSelectedClipSelection("verse 2", "keep") && !app.renameSelectedClipSelection("nope", "x"));
+              CHECK(!app.deleteSelectedClipSelection("verse") && app.deleteSelectedClipSelection("verse 2") && app.selectedClipPitchSelections().size() == before.size() - 1);
+              CHECK(!app.deleteSelectedClipSelection("verse 2"));
+              CHECK(app.pitchSaveSelection("verse"));   // put one back for the checks below
             }
             CHECK(app.pitchDeleteSelection("verse"));
           }
@@ -1133,6 +1142,21 @@ int main() {
           CHECK(app.pitchSavedNotes("nope").empty() && app.pitchHighlight().empty());
           CHECK(app.pitchDeleteSelection("chorus") && !app.pitchDeleteSelection("chorus") && app.pitchSavedSelections().size() == 1);
           CHECK(app.pitchDeleteSelection("keep") && app.pitchSavedSelections().empty());
+        }
+        {  // where the saved groups sit on the timeline (bands along the clip)
+          session::Clip c;
+          c.start = 1000; c.offset = 200; c.length = 3000;                    // plays file frames 200..3200 at timeline 1000..4000
+          c.noteSets["a"] = {{300, 700}, {3000, 4000}, {0, 100}};              // inside, partly past the end, wholly before the used part
+          c.noteSets["b"] = {{500, 600}};
+          c.noteSetOrder = {"b", "a"};                                        // the user's order decides the row
+          const auto bands = App::clipSelectionBands(c);
+          CHECK(bands.size() == 3);
+          if (bands.size() == 3) {
+            CHECK(bands[0].row == 0 && bands[0].start == 1300 && bands[0].end == 1400);                  // b: file 500..600 -> timeline 1300..1400
+            CHECK(bands[1].row == 1 && bands[1].start == 1100 && bands[1].end == 1500);                  // a, first span
+            CHECK(bands[2].row == 1 && bands[2].start == 3800 && bands[2].end == 4000);                  // a, second span cut at the clip end
+          }
+          CHECK(App::clipSelectionBands(session::Clip{}).empty());
         }
         app.pitchSelect(-1);
       }

@@ -318,6 +318,33 @@ std::vector<std::pair<std::string, int>> App::selectedClipPitchSelections() cons
   return r;
 }
 
+bool App::renameSelectedClipSelection(const std::string& from, const std::string& to) {
+  if (selClip_ < 0 || !session_->renameClipNoteSet(selTrack_, selClip_, from, to)) { setStatus(to.empty() ? "Give the selection a new name" : "Could not rename: \"" + to + "\" is taken or the selection is gone"); return false; }
+  setStatus("Renamed to \"" + to + "\"");
+  return true;
+}
+
+bool App::deleteSelectedClipSelection(const std::string& name) {
+  if (selClip_ < 0 || !session_->clipNoteSets(selTrack_, selClip_).count(name) || !session_->setClipNoteSet(selTrack_, selClip_, name, {})) return false;
+  setStatus("Deleted the selection \"" + name + "\"");
+  return true;
+}
+
+std::vector<App::SelectionBand> App::clipSelectionBands(const session::Clip& c) {
+  std::vector<SelectionBand> r;
+  int row = 0;
+  for (const auto& nm : c.noteSetOrder) {
+    const auto it = c.noteSets.find(nm);
+    if (it == c.noteSets.end()) continue;
+    for (const auto& sp : it->second) {
+      const std::int64_t a = std::max(c.start, c.start + sp.first - c.offset), b = std::min(c.start + c.length, c.start + sp.second - c.offset);
+      if (b > a) r.push_back({row, a, b});
+    }
+    ++row;
+  }
+  return r;
+}
+
 bool App::pitchOpenSelection(const std::string& name) {
   if (!editPitchOfSelection()) return false;     // analyzes the selected clip (and says why when it cannot)
   return pitchRecallSelection(name) >= 0;
