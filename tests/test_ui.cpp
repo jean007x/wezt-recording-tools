@@ -1156,7 +1156,8 @@ int main() {
             CHECK(bands[1].row == 1 && bands[1].start == 1100 && bands[1].end == 1500);                  // a, first span
             CHECK(bands[2].row == 1 && bands[2].start == 3800 && bands[2].end == 4000);                  // a, second span cut at the clip end
           }
-          CHECK(App::clipSelectionBands(session::Clip{}).empty());
+          c.noteSets.clear(); c.noteSetOrder.clear();
+          CHECK(App::clipSelectionBands(c).empty());
         }
         app.pitchSelect(-1);
       }
