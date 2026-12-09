@@ -44,3 +44,6 @@ A grey outline in the view marks where an edited note was.
 - The result keeps the clip's length; a note stretched past the end is cut off.
 - Tested on synthetic tones and by measuring the pitch after editing. It has not been tried on a real voice.
 - This is not Melodyne's polyphonic mode and it is not ARA (a proprietary host interface).
+
+### "bars" chip on the track header
+A track that has at least one clip with a saved selection shows a small "bars" chip beside its name. It turns all selection bars on or off, the same setting as "Show selection bars" in the clip menu. Tracks without saved selections show no chip. (Only drawn headless so far; never seen on a real screen.)

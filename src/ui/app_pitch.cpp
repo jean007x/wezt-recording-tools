@@ -397,6 +397,13 @@ bool App::pitchSetSelectionColor(const std::string& name, int n) { return sessio
 bool App::pitchSetSelectionHidden(const std::string& name, bool hidden) { return session_->setClipNoteSetHidden(pitchClipTrack_, pitchClipId_, name, hidden); }
 bool App::pitchSelectionHidden(const std::string& name) const { return session_->clipNoteSetHidden(pitchClipTrack_, pitchClipId_, name); }
 
+bool App::trackHasPitchSelections(session::TrackId id) const {
+  const session::Track* t = session_->track(id);
+  if (!t) return false;
+  for (const auto& c : t->source->playlist()) if (!c.noteSets.empty()) return true;
+  return false;
+}
+
 int App::drawColorChoice(int current) {
   int picked = -1;
   const float side = ImGui::GetFrameHeight() * 0.7f;

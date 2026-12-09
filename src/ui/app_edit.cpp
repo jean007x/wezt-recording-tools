@@ -568,7 +568,8 @@ void App::drawEdit() {
       const bool small = trackLevel_ == 0;
       // name (white box, as a dark-on-light field)
       ImGui::SetCursorPos(ImVec2(st::px(14.f), st::px(4.f)));
-      ImGui::SetNextItemWidth(small ? st::px(112.f) : W - st::px(38.f));
+      const bool hasSelections = !small && trackHasPitchSelections(id);   // room for the "bars" chip only when there is something to show
+      ImGui::SetNextItemWidth(small ? st::px(112.f) : W - st::px(38.f) - (hasSelections ? st::px(36.f) : 0.f));
       ImGui::PushStyleColor(ImGuiCol_FrameBg, col(0.94f, 0.95f, 0.97f));
       ImGui::PushStyleColor(ImGuiCol_Text, col(0.05f, 0.06f, 0.08f));
       ImGui::InputText("##name", &t->name);
@@ -577,6 +578,11 @@ void App::drawEdit() {
       const bool armed = t->source->armed();
       const ImU32 recRed = 0xFF2F2FD8;
       auto sBtn = [&](const char* l, bool on, ImU32 c, float w) { return st::chip(l, on, c, ImVec2(st::px(w), st::px(20.f))); };
+      if (hasSelections) {   // all saved-selection bars on or off (the same setting as "Show selection bars" in the clip menu)
+        ImGui::SetCursorPos(ImVec2(st::px(14.f) + W - st::px(38.f) - st::px(36.f) + st::px(2.f), st::px(4.f)));
+        if (sBtn("bars", showSelectionBands_, 0xFFC8A03C, 34)) showSelectionBands_ = !showSelectionBands_;
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Show or hide the bars of the saved Pitch Editor selections along the clips");
+      }
       // buttons row
       ImGui::SetCursorPos(small ? ImVec2(st::px(132.f), st::px(4.f)) : ImVec2(st::px(14.f), st::px(30.f)));
       if (sBtn("R", armed, recRed, 22)) setArmGrouped(id, !armed);

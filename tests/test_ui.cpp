@@ -1134,6 +1134,7 @@ int main() {
                 CHECK(!app.selectedClipSelectionHidden("verse") && app.setSelectedClipSelectionHidden("verse", true) && app.selectedClipSelectionHidden("verse") && app.pitchSelectionHidden("verse"));
                 CHECK(app.pitchSetSelectionHidden("verse", false) && !app.selectedClipSelectionHidden("verse"));
                 CHECK(!app.setSelectedClipSelectionHidden("nope", true) && !app.selectedClipSelectionHidden("nope"));
+                CHECK(app.trackHasPitchSelections(app.selectedTrack()) );
                 CHECK(app.showSelectionBands()); app.setShowSelectionBands(false); CHECK(!app.showSelectionBands()); app.setShowSelectionBands(true);
               }
               // manage from the clip menu: rename keeps the place and the notes; delete removes it; refusals leave things as they were
