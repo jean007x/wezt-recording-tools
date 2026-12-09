@@ -713,7 +713,7 @@ void App::drawEdit() {
           }
         }
       }
-      if (!c.noteSets.empty() && !dragged) {   // saved Pitch Editor selections: one thin coloured row per selection along the bottom of the clip
+      if (!c.noteSets.empty() && !dragged && showSelectionBands_) {   // saved Pitch Editor selections: one thin coloured row per selection along the bottom of the clip
         const float rowH = style::px(3.f);
         for (const auto& bd : clipSelectionBands(c)) {
           const float y1 = c1.y - 2.f - static_cast<float>(bd.row) * (rowH + 1.f);
@@ -927,7 +927,7 @@ void App::drawEdit() {
     const int hr = rowAt(mouse.y);
     if (hr >= 0) if (session::Track* ht = session_->track(vis[static_cast<std::size_t>(hr)])) {
       const std::int64_t hf = xToFrame(mouse.x);
-      if (const std::optional<Clip> hc = clipAt(ht, hf); hc && !hc->noteSets.empty()) {
+      if (const std::optional<Clip> hc = clipAt(ht, hf); hc && !hc->noteSets.empty() && showSelectionBands_) {
         const std::string tip = selectionBandTip(*hc, hf, selectionBandRowAt(lanesTop + static_cast<float>(slotOf(hr)) * laneH, laneH, mouse.y, style::px(3.f)));
         if (!tip.empty()) ImGui::SetTooltip("%s", tip.c_str());
       }
@@ -953,7 +953,7 @@ void App::drawEdit() {
       if (tool == Tool::Smart) tool = lowerHalf ? Tool::Grabber : Tool::Selector;
       selClip_ = c ? c->id : -1;
       std::string bandName;   // a click on one of the clip's saved-selection bars opens that group in the Pitch Editor
-      if (c && !c->noteSets.empty()) bandName = selectionAtBand(*c, f, selectionBandRowAt(lanesTop + static_cast<float>(slotOf(row)) * laneH, laneH, mouse.y, style::px(3.f)));
+      if (c && !c->noteSets.empty() && showSelectionBands_) bandName = selectionAtBand(*c, f, selectionBandRowAt(lanesTop + static_cast<float>(slotOf(row)) * laneH, laneH, mouse.y, style::px(3.f)));
       if (mode_ == EditMode::Spot && c && tool == Tool::Grabber && bandName.empty()) openSpot();   // Spot mode: a click on a clip asks for its exact start
       if (!bandName.empty()) {
         pitchOpenSelection(bandName);
@@ -1064,6 +1064,7 @@ void App::drawEdit() {
     if (ImGui::MenuItem("Delete clip")) execute(Command::DeleteSelection);
     ImGui::Separator();
     if (ImGui::MenuItem("Edit pitch of notes...", nullptr, false, selClip_ >= 0)) editPitchOfSelection();
+    ImGui::MenuItem("Show selection bars", nullptr, &showSelectionBands_);   // all the saved-selection bars along the clips, on or off
     if (const auto sels = selectedClipPitchSelections(); !sels.empty() && ImGui::BeginMenu("Pitch selections")) {   // the groups saved in the Pitch Editor for this clip
       static std::string renameTo;
       std::string drop;
@@ -1078,6 +1079,12 @@ void App::drawEdit() {
         if (ImGui::MenuItem("Open in the Pitch Editor")) pitchOpenSelection(nm);
         ImGui::SetNextItemWidth(style::px(150.f)); ImGui::InputText("new name", &renameTo);
         if (ImGui::MenuItem("Rename") && renameSelectedClipSelection(nm, renameTo)) renameTo.clear();
+        {
+          bool shown = !selectedClipSelectionHidden(nm);
+          if (ImGui::MenuItem("Show bar on the clip", nullptr, shown)) setSelectedClipSelectionHidden(nm, shown);
+          ImGui::TextDisabled("Colour");
+          if (const int pick = drawColorChoice(selectionColorOfSelectedClip(nm)); pick >= 0) setSelectedClipSelectionColor(nm, pick);
+        }
         if (ImGui::MenuItem("Delete")) drop = nm;
         ImGui::EndMenu();
       }

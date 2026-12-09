@@ -246,6 +246,16 @@ class App {
   // and clipped to the part of the clip that plays. Drawn as thin bars at the bottom of the clip in the edit view.
   struct SelectionBand { int row; std::int64_t start, end; int color; int group; };   // row on the clip, span in timeline frames, colour number, place in the clip's list
   static std::vector<SelectionBand> clipSelectionBands(const session::Clip& c);
+  // Choosing a group's colour and showing or hiding its bar (both are saved with the clip): from the clip menu (selected clip) or from the Pitch Editor (analyzed clip).
+  bool setSelectedClipSelectionColor(const std::string& name, int colorNumber);
+  bool setSelectedClipSelectionHidden(const std::string& name, bool hidden);
+  bool selectedClipSelectionHidden(const std::string& name) const;
+  bool pitchSetSelectionColor(const std::string& name, int colorNumber);
+  bool pitchSetSelectionHidden(const std::string& name, bool hidden);
+  bool pitchSelectionHidden(const std::string& name) const;
+  bool showSelectionBands() const { return showSelectionBands_; }          // all bars on or off in the edit view (a view setting: not saved)
+  void setShowSelectionBands(bool on) { showSelectionBands_ = on; }
+  static int drawColorChoice(int current);                                 // a row of the twelve colours; returns the one clicked this frame, else -1
   static constexpr int kBandRows = 6;                                    // rows drawn on a clip: group n (from 0) sits on row n % 6, a later group over an earlier one where they overlap
   static constexpr int kBandColors = 12;                                 // palette size; a group's colour number wraps around it
   static unsigned selectionBandColor(int colorNumber);                   // ImU32 colour of a colour number; the menu, the editor buttons and the bars all use it
@@ -608,7 +618,7 @@ class App {
   std::map<session::TrackId, std::pair<session::TrackId, bool>> frozen_;   // original -> (rendered track, original was muted)
   int firstTrack_ = 0, trackLevel_ = 1, gridIdx_ = 2, nudgeIdx_ = 3;
   float waveScale_ = 1.f, viewWidthPx_ = 1000.f;
-  bool showWaves_ = true, showMixFloat_ = false, showVolAuto_ = false; int autoLane_ = 0;   // autoLane_: 0 = volume, 1 = pan   // showVolAuto_: draw/edit volume automation on the timeline
+  bool showSelectionBands_ = true; bool showWaves_ = true, showMixFloat_ = false, showVolAuto_ = false; int autoLane_ = 0;   // autoLane_: 0 = volume, 1 = pan   // showVolAuto_: draw/edit volume automation on the timeline
   int volDrag_ = -1; int volDragTrack_ = -1;
   struct ZoomPreset { bool set = false; float fpp = 200.f; double scroll = 0.0; } zoomPresets_[5];
   std::string sessionName_ = "Untitled Session";

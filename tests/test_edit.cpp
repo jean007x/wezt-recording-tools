@@ -277,6 +277,14 @@ void testSessionVcaAndSave() {
       CHECK(s.setClipNoteSet(a, noteClip, "fourth", {{1, 2}}) && s.clipNoteSetColor(a, noteClip, "fourth") == c3);   // a deleted group's number is free again
       CHECK(s.setClipNoteSetColor(a, noteClip, "fourth", 20) && s.clipNoteSetColor(a, noteClip, "fourth") == 20);     // more than twelve is fine
       CHECK(!s.setClipNoteSetColor(a, noteClip, "nope", 1) && !s.setClipNoteSetColor(a, noteClip, "fourth", -1));
+      {  // hidden bars: a flag per group that follows rename and goes with delete
+        CHECK(!s.clipNoteSetHidden(a, noteClip, "alpha") && s.setClipNoteSetHidden(a, noteClip, "alpha", true) && s.clipNoteSetHidden(a, noteClip, "alpha"));
+        CHECK(!s.setClipNoteSetHidden(a, noteClip, "nope", true) && !s.setClipNoteSetHidden(a, 9999, "alpha", true) && !s.clipNoteSetHidden(a, noteClip, "nope"));
+        CHECK(s.renameClipNoteSet(a, noteClip, "alpha", "alpha2") && s.clipNoteSetHidden(a, noteClip, "alpha2") && !s.clipNoteSetHidden(a, noteClip, "alpha"));
+        CHECK(s.renameClipNoteSet(a, noteClip, "alpha2", "alpha"));
+        CHECK(s.setClipNoteSet(a, noteClip, "tmp", {{1, 2}}) && s.setClipNoteSetHidden(a, noteClip, "tmp", true) && s.setClipNoteSet(a, noteClip, "tmp", {}));
+        CHECK(s.setClipNoteSet(a, noteClip, "tmp", {{1, 2}}) && !s.clipNoteSetHidden(a, noteClip, "tmp") && s.setClipNoteSet(a, noteClip, "tmp", {}));   // a new group of that name starts shown
+      }
       CHECK(s.setClipNoteSet(a, noteClip, "fourth", {}) && s.renameClipNoteSet(a, noteClip, "renamed", y) && s.moveClipNoteSet(a, noteClip, y, 1));   // back to how it was
     }
     CHECK(s.moveClipNoteSet(a, noteClip, "alpha", 1) && s.setClipNoteSet(a, noteClip, "beta", {}) && s.clipNoteSetNames(a, noteClip).size() == 2);   // removing a name drops it from the order
@@ -299,6 +307,7 @@ void testSessionVcaAndSave() {
     const auto sets = l->clipNoteSets(ids[0], pl[0].id);   // Pitch Editor selections come back with the clip, name and spans exact
     CHECK(l->clipNoteSetNames(ids[0], pl[0].id) == (std::vector<std::string>{"cho rus=1", "alpha"}));   // the order comes back, not sorted by name
     CHECK(l->clipNoteSetColor(ids[0], pl[0].id, "cho rus=1") >= 0 && l->clipNoteSetColor(ids[0], pl[0].id, "alpha") >= 0 && l->clipNoteSetColor(ids[0], pl[0].id, "cho rus=1") != l->clipNoteSetColor(ids[0], pl[0].id, "alpha"));   // colours are saved and loaded
+    CHECK(l->clipNoteSetHidden(ids[0], pl[0].id, "alpha") && !l->clipNoteSetHidden(ids[0], pl[0].id, "cho rus=1"));   // the hidden flag is saved and loaded
     CHECK(sets.size() == 2 && sets.count("cho rus=1") == 1 && sets.at("cho rus=1").size() == 2 && sets.at("cho rus=1")[1].first == 9000 && sets.at("cho rus=1")[1].second == 12000);
   }
   fs::remove_all(dir);

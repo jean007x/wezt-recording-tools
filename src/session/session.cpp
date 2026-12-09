@@ -749,7 +749,7 @@ bool Session::processClip(TrackId id, int clipId, const std::string& tag, const 
     kv.second.erase(std::remove_if(kv.second.begin(), kv.second.end(), [](const auto& sp) { return sp.second <= 0; }), kv.second.end());
   }
   for (auto it = n.noteSets.begin(); it != n.noteSets.end();) {
-    if (it->second.empty()) { n.noteSetColor.erase(it->first); n.noteSetOrder.erase(std::remove(n.noteSetOrder.begin(), n.noteSetOrder.end(), it->first), n.noteSetOrder.end()); it = n.noteSets.erase(it); }
+    if (it->second.empty()) { n.noteSetColor.erase(it->first); n.noteSetHidden.erase(it->first); n.noteSetOrder.erase(std::remove(n.noteSetOrder.begin(), n.noteSetOrder.end(), it->first), n.noteSetOrder.end()); it = n.noteSets.erase(it); }
     else ++it;
   }
   n.offset = 0;
@@ -765,7 +765,7 @@ bool Session::setClipNoteSet(TrackId id, int clipId, const std::string& name, No
   if (!t || name.empty()) return false;
   auto list = t->source->playlist();
   for (auto& c : list) if (c.id == clipId) {
-    if (spans.empty()) { c.noteSets.erase(name); c.noteSetColor.erase(name); c.noteSetOrder.erase(std::remove(c.noteSetOrder.begin(), c.noteSetOrder.end(), name), c.noteSetOrder.end()); }
+    if (spans.empty()) { c.noteSets.erase(name); c.noteSetColor.erase(name); c.noteSetHidden.erase(name); c.noteSetOrder.erase(std::remove(c.noteSetOrder.begin(), c.noteSetOrder.end(), name), c.noteSetOrder.end()); }
     else {
       if (!c.noteSets.count(name)) {   // a new selection: it gets the lowest colour number the clip's other selections are not using
         c.noteSetOrder.push_back(name);
@@ -791,6 +791,25 @@ int Session::clipNoteSetColor(TrackId id, int clipId, const std::string& name) c
   const Track* t = const_cast<Session*>(this)->track(id);
   if (t) for (const auto& c : t->source->playlist()) if (c.id == clipId) { const auto it = c.noteSetColor.find(name); return it == c.noteSetColor.end() ? -1 : it->second; }
   return -1;
+}
+
+bool Session::clipNoteSetHidden(TrackId id, int clipId, const std::string& name) const {
+  const Track* t = const_cast<Session*>(this)->track(id);
+  if (t) for (const auto& c : t->source->playlist()) if (c.id == clipId) return c.noteSetHidden.count(name) > 0;
+  return false;
+}
+
+bool Session::setClipNoteSetHidden(TrackId id, int clipId, const std::string& name, bool hidden) {
+  Track* t = track(id);
+  if (!t) return false;
+  auto list = t->source->playlist();
+  for (auto& c : list) if (c.id == clipId) {
+    if (!c.noteSets.count(name)) return false;
+    if (hidden) c.noteSetHidden.insert(name); else c.noteSetHidden.erase(name);
+    t->source->setPlaylist(std::move(list));
+    return true;
+  }
+  return false;
 }
 
 bool Session::setClipNoteSetColor(TrackId id, int clipId, const std::string& name, int color) {
@@ -822,6 +841,7 @@ bool Session::renameClipNoteSet(TrackId id, int clipId, const std::string& from,
     c.noteSets[to] = std::move(it->second);
     c.noteSets.erase(from);
     for (auto& n : c.noteSetOrder) if (n == from) n = to;
+    if (c.noteSetHidden.erase(from)) c.noteSetHidden.insert(to);
     if (c.noteSetColor.count(from)) { c.noteSetColor[to] = c.noteSetColor[from]; c.noteSetColor.erase(from); }
     t->source->setPlaylist(std::move(list));
     return true;
@@ -1090,7 +1110,7 @@ bool Session::save(const std::string& path, std::string* error) {
         if (sit == c.noteSets.end()) continue;
         const auto& spans = sit->second;
         const auto cit = c.noteSetColor.find(nm);
-        o << "noteset name=" << enc(nm) << " color=" << (cit == c.noteSetColor.end() ? 0 : cit->second) << " spans=";
+        o << "noteset name=" << enc(nm) << " color=" << (cit == c.noteSetColor.end() ? 0 : cit->second) << (c.noteSetHidden.count(nm) ? " hidden=1" : "") << " spans=";
         for (std::size_t i = 0; i < spans.size(); ++i) o << (i ? "," : "") << spans[i].first << ":" << spans[i].second;
         o << "\n";
       }
@@ -1335,6 +1355,7 @@ std::unique_ptr<Session> Session::load(const std::string& path, const InsertFact
       }
       const std::string nm = str(l.kv, "name");
       s->setClipNoteSet(cur, lastClip, nm, std::move(spans));
+      if (str(l.kv, "hidden") == "1") s->setClipNoteSetHidden(cur, lastClip, nm, true);
       const std::string colText = str(l.kv, "color");
       if (!colText.empty()) s->setClipNoteSetColor(cur, lastClip, nm, static_cast<int>(std::strtol(colText.c_str(), nullptr, 10)));   // older files have none: the lowest free number was given above
     }  // unknown lines are ignored, so newer files with extra keys still open

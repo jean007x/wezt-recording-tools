@@ -336,9 +336,10 @@ std::vector<App::SelectionBand> App::clipSelectionBands(const session::Clip& c) 
   for (const auto& nm : c.noteSetOrder) {
     const auto it = c.noteSets.find(nm);
     if (it == c.noteSets.end()) continue;
+    const bool hidden = c.noteSetHidden.count(nm) > 0;   // a hidden group draws nothing and cannot be clicked, but keeps its row and number
     const auto col = c.noteSetColor.find(nm);
     const int color = col == c.noteSetColor.end() ? group : col->second;
-    for (const auto& sp : it->second) {
+    if (!hidden) for (const auto& sp : it->second) {
       const std::int64_t a = std::max(c.start, c.start + sp.first - c.offset), b = std::min(c.start + c.length, c.start + sp.second - c.offset);
       if (b > a) r.push_back({group % kBandRows, a, b, color, group});
     }
@@ -387,6 +388,26 @@ int App::selectionBandRowAt(float laneTopY, float laneH, float y, float rowH) {
   const float bottom = laneTopY + laneH - 7.f;
   for (int k = 0; k < kBandRows; ++k) { const float y1 = bottom - static_cast<float>(k) * (rowH + 1.f); if (y >= y1 - rowH - 1.f && y <= y1 + 1.f) return k; }
   return -1;
+}
+
+bool App::setSelectedClipSelectionColor(const std::string& name, int n) { return selClip_ >= 0 && session_->setClipNoteSetColor(selTrack_, selClip_, name, n); }
+bool App::setSelectedClipSelectionHidden(const std::string& name, bool hidden) { return selClip_ >= 0 && session_->setClipNoteSetHidden(selTrack_, selClip_, name, hidden); }
+bool App::selectedClipSelectionHidden(const std::string& name) const { return selClip_ >= 0 && session_->clipNoteSetHidden(selTrack_, selClip_, name); }
+bool App::pitchSetSelectionColor(const std::string& name, int n) { return session_->setClipNoteSetColor(pitchClipTrack_, pitchClipId_, name, n); }
+bool App::pitchSetSelectionHidden(const std::string& name, bool hidden) { return session_->setClipNoteSetHidden(pitchClipTrack_, pitchClipId_, name, hidden); }
+bool App::pitchSelectionHidden(const std::string& name) const { return session_->clipNoteSetHidden(pitchClipTrack_, pitchClipId_, name); }
+
+int App::drawColorChoice(int current) {
+  int picked = -1;
+  const float side = ImGui::GetFrameHeight() * 0.7f;
+  for (int i = 0; i < kBandColors; ++i) {
+    ImGui::PushID(i);
+    if (ImGui::ColorButton("##c", ImGui::ColorConvertU32ToFloat4(selectionBandColor(i)), ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoDragDrop | ImGuiColorEditFlags_NoPicker, ImVec2(side, side))) picked = i;
+    if (i == current % kBandColors) { const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax(); ImGui::GetWindowDrawList()->AddRect(a, b, IM_COL32(255, 255, 255, 255), 0.f, 0, 2.f); }   // the colour in use
+    ImGui::PopID();
+    if (i % (kBandColors / 2) != kBandColors / 2 - 1) ImGui::SameLine(0.f, 3.f);
+  }
+  return picked;
 }
 
 int App::selectionColorOfSelectedClip(const std::string& name) const { return selClip_ < 0 ? -1 : session_->clipNoteSetColor(selTrack_, selClip_, name); }
@@ -570,6 +591,12 @@ void App::drawPitchEditor() {
         if (ImGui::Button("Rename") && pitchRenameSelection(n, renameTo)) { renameTo.clear(); ImGui::CloseCurrentPopup(); }
         if (ImGui::Button("Move earlier")) pitchMoveSelection(n, -1);
         ImGui::SameLine(); if (ImGui::Button("Move later")) pitchMoveSelection(n, 1);
+        {
+          bool shown = !pitchSelectionHidden(n);
+          if (ImGui::Checkbox("Show bar on the clip", &shown)) pitchSetSelectionHidden(n, !shown);
+          ImGui::TextDisabled("Colour");
+          if (const int pick = drawColorChoice(pitchSelectionColor(n)); pick >= 0) pitchSetSelectionColor(n, pick);
+        }
         if (ImGui::Button("Copy to selected clip")) pitchCopySelectionToSelectedClip(n);
         ImGui::SetItemTooltip("Copies this selection to the clip selected in the edit view, matching notes by place on the timeline");
         ImGui::EndPopup();

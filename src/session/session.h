@@ -219,6 +219,8 @@ class Session {
   // renaming or deleting others does not change it. -1 for an unknown name; set accepts any number >= 0.
   int clipNoteSetColor(TrackId t, int clipId, const std::string& name) const;
   bool setClipNoteSetColor(TrackId t, int clipId, const std::string& name, int color);
+  bool clipNoteSetHidden(TrackId t, int clipId, const std::string& name) const;   // not drawn as a bar in the edit view (kept with the clip and the session file)
+  bool setClipNoteSetHidden(TrackId t, int clipId, const std::string& name, bool hidden);   // false for an unknown selection
   std::vector<std::string> clipNoteSetNames(TrackId t, int clipId) const;   // in the user's order (new names go last)
   // Renames a selection (false when `from` is unknown, `to` is empty or already taken); it keeps its place. moveClipNoteSet puts a name at a 0-based position (clamped).
   bool renameClipNoteSet(TrackId t, int clipId, const std::string& from, const std::string& to);

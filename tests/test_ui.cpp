@@ -1126,6 +1126,16 @@ int main() {
               app.pitchSelect(-1);
               CHECK(app.pitchOpenSelection("verse") && app.pitchSelection().count(1) == 1);   // analyzed again, the group selected
               CHECK(!app.pitchOpenSelection("no such group"));
+              {  // pick a colour and hide a bar from the clip menu or the editor
+                const int before = app.selectionColorOfSelectedClip("verse");
+                CHECK(before >= 0 && app.setSelectedClipSelectionColor("verse", 11) && app.selectionColorOfSelectedClip("verse") == 11 && app.pitchSelectionColor("verse") == 11);
+                CHECK(app.pitchSetSelectionColor("verse", 4) && app.selectionColorOfSelectedClip("verse") == 4);
+                CHECK(!app.setSelectedClipSelectionColor("verse", -1) && !app.setSelectedClipSelectionColor("nope", 3) && !app.pitchSetSelectionColor("nope", 3));
+                CHECK(!app.selectedClipSelectionHidden("verse") && app.setSelectedClipSelectionHidden("verse", true) && app.selectedClipSelectionHidden("verse") && app.pitchSelectionHidden("verse"));
+                CHECK(app.pitchSetSelectionHidden("verse", false) && !app.selectedClipSelectionHidden("verse"));
+                CHECK(!app.setSelectedClipSelectionHidden("nope", true) && !app.selectedClipSelectionHidden("nope"));
+                CHECK(app.showSelectionBands()); app.setShowSelectionBands(false); CHECK(!app.showSelectionBands()); app.setShowSelectionBands(true);
+              }
               // manage from the clip menu: rename keeps the place and the notes; delete removes it; refusals leave things as they were
               const auto before = app.selectedClipPitchSelections();
               CHECK(app.renameSelectedClipSelection("verse", "verse 2") && app.selectedClipPitchSelections().size() == before.size());
@@ -1171,6 +1181,14 @@ int main() {
             for (int r = 0; r < App::kBandColors; ++r) seen.insert(App::selectionBandColor(r));
             CHECK(seen.size() == static_cast<std::size_t>(App::kBandColors));
             CHECK(App::selectionBandColor(0) == App::selectionBandColor(App::kBandColors) && App::selectionBandColor(-1) == App::selectionBandColor(App::kBandColors - 1));   // wraps, no crash
+          }
+          {  // a hidden group draws nothing and cannot be clicked, and the others keep their rows and colours
+            session::Clip h = c;
+            h.noteSetHidden.insert("b");
+            const auto hb = App::clipSelectionBands(h);
+            CHECK(hb.size() == 2 && hb[0].row == 1 && hb[1].row == 1);                    // only a's two visible spans, still on row 1
+            CHECK(App::selectionAtBand(h, 1350, 0).empty() && App::selectionBandTip(h, 1350, 0).empty() && App::selectionAtBand(h, 1200, 1) == "a");
+            CHECK(App::selectionAtBand(c, 1350, 0) == "b");                              // the original still shows it
           }
           // the tooltip text: name and how many notes the group was saved with
           CHECK(App::selectionBandTip(c, 1350, 0) == "b  (1 note)" && App::selectionBandTip(c, 1200, 1) == "a  (3 notes)" && App::selectionBandTip(c, 2000, 1).empty() && App::selectionBandTip(c, 1350, 7).empty());
