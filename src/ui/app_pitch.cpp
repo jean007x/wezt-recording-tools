@@ -345,6 +345,28 @@ std::vector<App::SelectionBand> App::clipSelectionBands(const session::Clip& c) 
   return r;
 }
 
+unsigned App::selectionBandColor(int row) {
+  static const ImU32 kBand[kBandRows] = {IM_COL32(255, 196, 60, 220), IM_COL32(90, 200, 255, 220), IM_COL32(255, 110, 150, 220), IM_COL32(130, 230, 130, 220), IM_COL32(190, 140, 255, 220), IM_COL32(255, 150, 70, 220)};
+  return kBand[(row % kBandRows + kBandRows) % kBandRows];
+}
+
+std::string App::selectionAtBand(const session::Clip& c, std::int64_t frame, int row) {
+  if (row < 0 || row >= kBandRows) return {};
+  for (const auto& bd : clipSelectionBands(c)) {
+    if (bd.row != row || frame < bd.start || frame >= bd.end) continue;
+    int k = 0;
+    for (const auto& nm : c.noteSetOrder) { if (!c.noteSets.count(nm)) continue; if (k++ == row) return nm; }
+  }
+  return {};
+}
+
+int App::selectionBandRowAt(float laneTopY, float laneH, float y, float rowH) {
+  // the drawing puts row k's bar at [y1 - rowH, y1], y1 = lane bottom - 7 - k * (rowH + 1)
+  const float bottom = laneTopY + laneH - 7.f;
+  for (int k = 0; k < kBandRows; ++k) { const float y1 = bottom - static_cast<float>(k) * (rowH + 1.f); if (y >= y1 - rowH - 1.f && y <= y1 + 1.f) return k; }
+  return -1;
+}
+
 bool App::pitchOpenSelection(const std::string& name) {
   if (!editPitchOfSelection()) return false;     // analyzes the selected clip (and says why when it cannot)
   return pitchRecallSelection(name) >= 0;
@@ -505,8 +527,14 @@ void App::drawPitchEditor() {
     ImGui::SameLine(); ImGui::BeginDisabled(pitchMulti_.empty() || name.empty()); if (ImGui::Button("Save selection")) pitchSaveSelection(name); ImGui::EndDisabled();
     ImGui::SameLine(); ImGui::TextDisabled("%zu of %zu notes selected", pitchMulti_.size(), pitchNotes_.size());
     std::string drop;
+    int rowNo = 0;
     for (const auto& n : pitchSavedSelections()) {
       ImGui::PushID(n.c_str());
+      if (rowNo < kBandRows) {   // the colour of this group's bar on the timeline
+        ImGui::ColorButton("##band", ImGui::ColorConvertU32ToFloat4(selectionBandColor(rowNo)), ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoDragDrop | ImGuiColorEditFlags_NoPicker, ImVec2(ImGui::GetFrameHeight() * 0.6f, ImGui::GetFrameHeight() * 0.6f));
+        ImGui::SameLine(0.f, 3.f);
+      }
+      ++rowNo;
       const auto inSet = pitchSavedNotes(n);
       if (ImGui::SmallButton((n + " (" + std::to_string(inSet.size()) + ")").c_str())) pitchRecallSelection(n, ImGui::GetIO().KeyShift);
       if (ImGui::IsItemHovered()) pitchHover_ = inSet;

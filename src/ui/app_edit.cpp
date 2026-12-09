@@ -714,12 +714,11 @@ void App::drawEdit() {
         }
       }
       if (!c.noteSets.empty() && !dragged) {   // saved Pitch Editor selections: one thin coloured row per selection along the bottom of the clip
-        static const ImU32 kBand[] = {IM_COL32(255, 196, 60, 220), IM_COL32(90, 200, 255, 220), IM_COL32(255, 110, 150, 220), IM_COL32(130, 230, 130, 220), IM_COL32(190, 140, 255, 220), IM_COL32(255, 150, 70, 220)};
         const float rowH = style::px(3.f);
         for (const auto& bd : clipSelectionBands(c)) {
-          if (bd.row >= 6) continue;
+          if (bd.row >= kBandRows) continue;
           const float y1 = c1.y - 2.f - static_cast<float>(bd.row) * (rowH + 1.f);
-          dl->AddRectFilled(ImVec2(std::max(frameToX(bd.start), a.x), y1 - rowH), ImVec2(std::min(frameToX(bd.end), b.x), y1), kBand[bd.row % 6]);
+          dl->AddRectFilled(ImVec2(std::max(frameToX(bd.start), a.x), y1 - rowH), ImVec2(std::min(frameToX(bd.end), b.x), y1), selectionBandColor(bd.row));
         }
       }
       if (dragged && trimMode_ == TrimMode::Loop) {   // Loop trim in progress: the repeats the release will make
@@ -944,8 +943,12 @@ void App::drawEdit() {
       Tool tool = tool_;
       if (tool == Tool::Smart) tool = lowerHalf ? Tool::Grabber : Tool::Selector;
       selClip_ = c ? c->id : -1;
-      if (mode_ == EditMode::Spot && c && tool == Tool::Grabber) openSpot();   // Spot mode: a click on a clip asks for its exact start
-      if (tool == Tool::Zoomer) {
+      std::string bandName;   // a click on one of the clip's saved-selection bars opens that group in the Pitch Editor
+      if (c && !c->noteSets.empty()) bandName = selectionAtBand(*c, f, selectionBandRowAt(lanesTop + static_cast<float>(slotOf(row)) * laneH, laneH, mouse.y, style::px(3.f)));
+      if (mode_ == EditMode::Spot && c && tool == Tool::Grabber && bandName.empty()) openSpot();   // Spot mode: a click on a clip asks for its exact start
+      if (!bandName.empty()) {
+        pitchOpenSelection(bandName);
+      } else if (tool == Tool::Zoomer) {
         framesPerPixel_ = std::clamp(ImGui::GetIO().KeyAlt ? framesPerPixel_ * 2.f : framesPerPixel_ * 0.5f, 2.f, 200000.f);
         scrollFrames_ = std::max(0.0, static_cast<double>(f) - static_cast<double>(mouse.x - timelineX) * framesPerPixel_);
       } else if (tool == Tool::Pencil && c) {   // draw the clip's gain line freehand: top of the lane +12 dB, bottom -36 dB
@@ -1055,8 +1058,14 @@ void App::drawEdit() {
     if (const auto sels = selectedClipPitchSelections(); !sels.empty() && ImGui::BeginMenu("Pitch selections")) {   // the groups saved in the Pitch Editor for this clip
       static std::string renameTo;
       std::string drop;
+      int rowNo = 0;
       for (const auto& [nm, count] : sels) {
-        if (!ImGui::BeginMenu((nm + "  (" + std::to_string(count) + " notes)").c_str())) continue;
+        const int myRow = rowNo++;
+        if (myRow < kBandRows) {   // the colour of this group's bar on the clip
+          const ImVec2 p = ImGui::GetCursorScreenPos(); const float h = ImGui::GetTextLineHeight();
+          ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p.x, p.y + 2.f), ImVec2(p.x + h * 0.7f, p.y + h - 2.f), selectionBandColor(myRow));
+        }
+        if (!ImGui::BeginMenu((std::string("    ") + nm + "  (" + std::to_string(count) + " notes)").c_str())) continue;
         if (ImGui::MenuItem("Open in the Pitch Editor")) pitchOpenSelection(nm);
         ImGui::SetNextItemWidth(style::px(150.f)); ImGui::InputText("new name", &renameTo);
         if (ImGui::MenuItem("Rename") && renameSelectedClipSelection(nm, renameTo)) renameTo.clear();

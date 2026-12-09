@@ -1156,6 +1156,22 @@ int main() {
             CHECK(bands[1].row == 1 && bands[1].start == 1100 && bands[1].end == 1500);                  // a, first span
             CHECK(bands[2].row == 1 && bands[2].start == 3800 && bands[2].end == 4000);                  // a, second span cut at the clip end
           }
+          // clicking a bar: which group is under a timeline frame on a band row
+          CHECK(App::selectionAtBand(c, 1350, 0) == "b" && App::selectionAtBand(c, 1300, 0) == "b" && App::selectionAtBand(c, 1400, 0).empty());   // end is exclusive
+          CHECK(App::selectionAtBand(c, 1200, 1) == "a" && App::selectionAtBand(c, 3900, 1) == "a" && App::selectionAtBand(c, 2000, 1).empty());   // between a's spans
+          CHECK(App::selectionAtBand(c, 3900, 0).empty() && App::selectionAtBand(c, 1200, 0).empty());                                              // the other row's group does not answer
+          CHECK(App::selectionAtBand(c, 1350, -1).empty() && App::selectionAtBand(c, 1350, 6).empty() && App::selectionAtBand(c, 1350, 99).empty());
+          {  // y position to row: row 0 sits at the bottom of the lane (7 px up), later rows above it
+            const float top = 100.f, h = 90.f, rh = 3.f;                              // lane bottom at 190; row 0 bar is y 180..183
+            CHECK(App::selectionBandRowAt(top, h, 181.5f, rh) == 0 && App::selectionBandRowAt(top, h, 177.5f, rh) == 1 && App::selectionBandRowAt(top, h, 173.5f, rh) == 2);
+            CHECK(App::selectionBandRowAt(top, h, 150.f, rh) == -1 && App::selectionBandRowAt(top, h, 189.f, rh) == -1 && App::selectionBandRowAt(top, h, 100.f, rh) == -1);
+          }
+          {  // each row has its own colour, and the menu/editor use the same palette
+            std::set<unsigned> seen;
+            for (int r = 0; r < App::kBandRows; ++r) seen.insert(App::selectionBandColor(r));
+            CHECK(seen.size() == static_cast<std::size_t>(App::kBandRows));
+            CHECK(App::selectionBandColor(0) == App::selectionBandColor(App::kBandRows) && App::selectionBandColor(-1) == App::selectionBandColor(App::kBandRows - 1));   // wraps, no crash
+          }
           c.noteSets.clear(); c.noteSetOrder.clear();
           CHECK(App::clipSelectionBands(c).empty());
         }

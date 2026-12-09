@@ -246,6 +246,10 @@ class App {
   // and clipped to the part of the clip that plays. Drawn as thin bars at the bottom of the clip in the edit view.
   struct SelectionBand { int row; std::int64_t start, end; };
   static std::vector<SelectionBand> clipSelectionBands(const session::Clip& c);
+  static constexpr int kBandRows = 6;                                    // rows drawn on a clip (and colours: a group's colour is its place in the list)
+  static unsigned selectionBandColor(int row);                           // ImU32 colour of a band row (0..5); the menu and the editor buttons use the same one
+  static std::string selectionAtBand(const session::Clip& c, std::int64_t frame, int row);   // name of the group whose band on `row` covers the timeline frame, or empty
+  static int selectionBandRowAt(float laneTopY, float laneH, float y, float rowH);          // which band row a y position in a lane is on, or -1
   bool pitchOpenSelection(const std::string& name);   // opens the Pitch Editor on the selected clip, analyzes it and selects that saved group
   bool pitchRenameSelection(const std::string& from, const std::string& to);
   bool pitchMoveSelection(const std::string& name, int step);   // -1 one place earlier, +1 one place later
