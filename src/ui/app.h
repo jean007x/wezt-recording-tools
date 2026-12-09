@@ -244,10 +244,14 @@ class App {
   bool deleteSelectedClipSelection(const std::string& name);
   // Where a clip's saved selections sit on the timeline: one band per saved span (row = the selection's place in the user's order), in timeline frames
   // and clipped to the part of the clip that plays. Drawn as thin bars at the bottom of the clip in the edit view.
-  struct SelectionBand { int row; std::int64_t start, end; };
+  struct SelectionBand { int row; std::int64_t start, end; int color; int group; };   // row on the clip, span in timeline frames, colour number, place in the clip's list
   static std::vector<SelectionBand> clipSelectionBands(const session::Clip& c);
-  static constexpr int kBandRows = 6;                                    // rows drawn on a clip (and colours: a group's colour is its place in the list)
-  static unsigned selectionBandColor(int row);                           // ImU32 colour of a band row (0..5); the menu and the editor buttons use the same one
+  static constexpr int kBandRows = 6;                                    // rows drawn on a clip: group n (from 0) sits on row n % 6, a later group over an earlier one where they overlap
+  static constexpr int kBandColors = 12;                                 // palette size; a group's colour number wraps around it
+  static unsigned selectionBandColor(int colorNumber);                   // ImU32 colour of a colour number; the menu, the editor buttons and the bars all use it
+  static std::string selectionBandTip(const session::Clip& c, std::int64_t frame, int row);   // "name  (n notes)" for the group under a pointer, or empty
+  int selectionColorOfSelectedClip(const std::string& name) const;         // colour number of a group of the clip selected in the edit view (-1 if none)
+  int pitchSelectionColor(const std::string& name) const;                  // the same for the clip open in the Pitch Editor
   static std::string selectionAtBand(const session::Clip& c, std::int64_t frame, int row);   // name of the group whose band on `row` covers the timeline frame, or empty
   static int selectionBandRowAt(float laneTopY, float laneH, float y, float rowH);          // which band row a y position in a lane is on, or -1
   bool pitchOpenSelection(const std::string& name);   // opens the Pitch Editor on the selected clip, analyzes it and selects that saved group

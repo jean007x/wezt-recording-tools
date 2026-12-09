@@ -716,9 +716,8 @@ void App::drawEdit() {
       if (!c.noteSets.empty() && !dragged) {   // saved Pitch Editor selections: one thin coloured row per selection along the bottom of the clip
         const float rowH = style::px(3.f);
         for (const auto& bd : clipSelectionBands(c)) {
-          if (bd.row >= kBandRows) continue;
           const float y1 = c1.y - 2.f - static_cast<float>(bd.row) * (rowH + 1.f);
-          dl->AddRectFilled(ImVec2(std::max(frameToX(bd.start), a.x), y1 - rowH), ImVec2(std::min(frameToX(bd.end), b.x), y1), selectionBandColor(bd.row));
+          dl->AddRectFilled(ImVec2(std::max(frameToX(bd.start), a.x), y1 - rowH), ImVec2(std::min(frameToX(bd.end), b.x), y1), selectionBandColor(bd.color));
         }
       }
       if (dragged && trimMode_ == TrimMode::Loop) {   // Loop trim in progress: the repeats the release will make
@@ -924,6 +923,16 @@ void App::drawEdit() {
     for (const Clip& c : t->source->playlist()) if (f >= c.start && f < c.start + c.length) hit = c;
     return hit;
   };
+  if (hovered && !dragging_ && mouse.y >= lanesTop) {   // pointing at a saved-selection bar: its name and note count
+    const int hr = rowAt(mouse.y);
+    if (hr >= 0) if (session::Track* ht = session_->track(vis[static_cast<std::size_t>(hr)])) {
+      const std::int64_t hf = xToFrame(mouse.x);
+      if (const std::optional<Clip> hc = clipAt(ht, hf); hc && !hc->noteSets.empty()) {
+        const std::string tip = selectionBandTip(*hc, hf, selectionBandRowAt(lanesTop + static_cast<float>(slotOf(hr)) * laneH, laneH, mouse.y, style::px(3.f)));
+        if (!tip.empty()) ImGui::SetTooltip("%s", tip.c_str());
+      }
+    }
+  }
   const float mkTop = origin.y + rowRuler * 2.f;
   if (hovered && ImGui::IsMouseDoubleClicked(0) && mouse.y >= mkTop && mouse.y < origin.y + rulerH) { addMarker(snap(xToFrame(mouse.x))); }
   else if (hovered && ImGui::IsMouseClicked(0) && !(showVolAuto_ && mouse.y >= lanesTop)) {
@@ -1060,10 +1069,10 @@ void App::drawEdit() {
       std::string drop;
       int rowNo = 0;
       for (const auto& [nm, count] : sels) {
-        const int myRow = rowNo++;
-        if (myRow < kBandRows) {   // the colour of this group's bar on the clip
+        ++rowNo;
+        if (const int cn = selectionColorOfSelectedClip(nm); cn >= 0) {   // the colour of this group's bar on the clip
           const ImVec2 p = ImGui::GetCursorScreenPos(); const float h = ImGui::GetTextLineHeight();
-          ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p.x, p.y + 2.f), ImVec2(p.x + h * 0.7f, p.y + h - 2.f), selectionBandColor(myRow));
+          ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p.x, p.y + 2.f), ImVec2(p.x + h * 0.7f, p.y + h - 2.f), selectionBandColor(cn));
         }
         if (!ImGui::BeginMenu((std::string("    ") + nm + "  (" + std::to_string(count) + " notes)").c_str())) continue;
         if (ImGui::MenuItem("Open in the Pitch Editor")) pitchOpenSelection(nm);

@@ -215,6 +215,10 @@ class Session {
   using NoteSpans = std::vector<std::pair<std::int64_t, std::int64_t>>;
   bool setClipNoteSet(TrackId t, int clipId, const std::string& name, NoteSpans spans);
   std::map<std::string, NoteSpans> clipNoteSets(TrackId t, int clipId) const;
+  // Each selection has a colour number, given when it is made (the lowest one no other selection of the clip uses) and kept until it is deleted: reordering,
+  // renaming or deleting others does not change it. -1 for an unknown name; set accepts any number >= 0.
+  int clipNoteSetColor(TrackId t, int clipId, const std::string& name) const;
+  bool setClipNoteSetColor(TrackId t, int clipId, const std::string& name, int color);
   std::vector<std::string> clipNoteSetNames(TrackId t, int clipId) const;   // in the user's order (new names go last)
   // Renames a selection (false when `from` is unknown, `to` is empty or already taken); it keeps its place. moveClipNoteSet puts a name at a 0-based position (clamped).
   bool renameClipNoteSet(TrackId t, int clipId, const std::string& from, const std::string& to);

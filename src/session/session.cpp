@@ -749,7 +749,7 @@ bool Session::processClip(TrackId id, int clipId, const std::string& tag, const 
     kv.second.erase(std::remove_if(kv.second.begin(), kv.second.end(), [](const auto& sp) { return sp.second <= 0; }), kv.second.end());
   }
   for (auto it = n.noteSets.begin(); it != n.noteSets.end();) {
-    if (it->second.empty()) { n.noteSetOrder.erase(std::remove(n.noteSetOrder.begin(), n.noteSetOrder.end(), it->first), n.noteSetOrder.end()); it = n.noteSets.erase(it); }
+    if (it->second.empty()) { n.noteSetColor.erase(it->first); n.noteSetOrder.erase(std::remove(n.noteSetOrder.begin(), n.noteSetOrder.end(), it->first), n.noteSetOrder.end()); it = n.noteSets.erase(it); }
     else ++it;
   }
   n.offset = 0;
@@ -765,8 +765,16 @@ bool Session::setClipNoteSet(TrackId id, int clipId, const std::string& name, No
   if (!t || name.empty()) return false;
   auto list = t->source->playlist();
   for (auto& c : list) if (c.id == clipId) {
-    if (spans.empty()) { c.noteSets.erase(name); c.noteSetOrder.erase(std::remove(c.noteSetOrder.begin(), c.noteSetOrder.end(), name), c.noteSetOrder.end()); }
-    else { if (!c.noteSets.count(name)) c.noteSetOrder.push_back(name); c.noteSets[name] = std::move(spans); }
+    if (spans.empty()) { c.noteSets.erase(name); c.noteSetColor.erase(name); c.noteSetOrder.erase(std::remove(c.noteSetOrder.begin(), c.noteSetOrder.end(), name), c.noteSetOrder.end()); }
+    else {
+      if (!c.noteSets.count(name)) {   // a new selection: it gets the lowest colour number the clip's other selections are not using
+        c.noteSetOrder.push_back(name);
+        int free = 0;
+        for (bool used = true; used;) { used = false; for (const auto& kv : c.noteSetColor) if (kv.second == free) { used = true; ++free; break; } }
+        c.noteSetColor[name] = free;
+      }
+      c.noteSets[name] = std::move(spans);
+    }
     t->source->setPlaylist(std::move(list));
     return true;
   }
@@ -777,6 +785,25 @@ std::map<std::string, Session::NoteSpans> Session::clipNoteSets(TrackId id, int 
   const Track* t = const_cast<Session*>(this)->track(id);
   if (t) for (const auto& c : t->source->playlist()) if (c.id == clipId) return c.noteSets;
   return {};
+}
+
+int Session::clipNoteSetColor(TrackId id, int clipId, const std::string& name) const {
+  const Track* t = const_cast<Session*>(this)->track(id);
+  if (t) for (const auto& c : t->source->playlist()) if (c.id == clipId) { const auto it = c.noteSetColor.find(name); return it == c.noteSetColor.end() ? -1 : it->second; }
+  return -1;
+}
+
+bool Session::setClipNoteSetColor(TrackId id, int clipId, const std::string& name, int color) {
+  Track* t = track(id);
+  if (!t || color < 0) return false;
+  auto list = t->source->playlist();
+  for (auto& c : list) if (c.id == clipId) {
+    if (!c.noteSets.count(name)) return false;
+    c.noteSetColor[name] = color;
+    t->source->setPlaylist(std::move(list));
+    return true;
+  }
+  return false;
 }
 
 std::vector<std::string> Session::clipNoteSetNames(TrackId id, int clipId) const {
@@ -795,6 +822,7 @@ bool Session::renameClipNoteSet(TrackId id, int clipId, const std::string& from,
     c.noteSets[to] = std::move(it->second);
     c.noteSets.erase(from);
     for (auto& n : c.noteSetOrder) if (n == from) n = to;
+    if (c.noteSetColor.count(from)) { c.noteSetColor[to] = c.noteSetColor[from]; c.noteSetColor.erase(from); }
     t->source->setPlaylist(std::move(list));
     return true;
   }
@@ -1061,7 +1089,8 @@ bool Session::save(const std::string& path, std::string* error) {
         const auto sit = c.noteSets.find(nm);
         if (sit == c.noteSets.end()) continue;
         const auto& spans = sit->second;
-        o << "noteset name=" << enc(nm) << " spans=";
+        const auto cit = c.noteSetColor.find(nm);
+        o << "noteset name=" << enc(nm) << " color=" << (cit == c.noteSetColor.end() ? 0 : cit->second) << " spans=";
         for (std::size_t i = 0; i < spans.size(); ++i) o << (i ? "," : "") << spans[i].first << ":" << spans[i].second;
         o << "\n";
       }
@@ -1304,7 +1333,10 @@ std::unique_ptr<Session> Session::load(const std::string& path, const InsertFact
         const auto colon = tk.find(':');
         if (colon != std::string::npos) spans.emplace_back(std::strtoll(tk.c_str(), nullptr, 10), std::strtoll(tk.c_str() + colon + 1, nullptr, 10));
       }
-      s->setClipNoteSet(cur, lastClip, str(l.kv, "name"), std::move(spans));
+      const std::string nm = str(l.kv, "name");
+      s->setClipNoteSet(cur, lastClip, nm, std::move(spans));
+      const std::string colText = str(l.kv, "color");
+      if (!colText.empty()) s->setClipNoteSetColor(cur, lastClip, nm, static_cast<int>(std::strtol(colText.c_str(), nullptr, 10)));   // older files have none: the lowest free number was given above
     }  // unknown lines are ignored, so newer files with extra keys still open
   }
   if (!ended) return fail("session file is incomplete (cut off at line " + std::to_string(lineNo) + ")");

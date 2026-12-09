@@ -35,6 +35,7 @@ struct Clip {
   bool muted = false, locked = false;
   // Named note selections of the Pitch Editor: each name holds time spans (first and last frame) of notes, in frames of the clip's audio file. Saved with the session.
   std::map<std::string, std::vector<std::pair<std::int64_t, std::int64_t>>> noteSets;
+  std::map<std::string, int> noteSetColor;      // a colour number per selection, kept when the others are renamed, moved or deleted (the UI wraps it around its palette)
   std::vector<std::string> noteSetOrder;        // the names of noteSets in the order the user keeps them (every name once)
   std::uint8_t color = 0;                        // 0: the track's colour; 1..8: a colour from the palette, to tell clips apart
 };

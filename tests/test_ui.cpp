@@ -1168,9 +1168,24 @@ int main() {
           }
           {  // each row has its own colour, and the menu/editor use the same palette
             std::set<unsigned> seen;
-            for (int r = 0; r < App::kBandRows; ++r) seen.insert(App::selectionBandColor(r));
-            CHECK(seen.size() == static_cast<std::size_t>(App::kBandRows));
-            CHECK(App::selectionBandColor(0) == App::selectionBandColor(App::kBandRows) && App::selectionBandColor(-1) == App::selectionBandColor(App::kBandRows - 1));   // wraps, no crash
+            for (int r = 0; r < App::kBandColors; ++r) seen.insert(App::selectionBandColor(r));
+            CHECK(seen.size() == static_cast<std::size_t>(App::kBandColors));
+            CHECK(App::selectionBandColor(0) == App::selectionBandColor(App::kBandColors) && App::selectionBandColor(-1) == App::selectionBandColor(App::kBandColors - 1));   // wraps, no crash
+          }
+          // the tooltip text: name and how many notes the group was saved with
+          CHECK(App::selectionBandTip(c, 1350, 0) == "b  (1 note)" && App::selectionBandTip(c, 1200, 1) == "a  (3 notes)" && App::selectionBandTip(c, 2000, 1).empty() && App::selectionBandTip(c, 1350, 7).empty());
+          {  // colours: a stored colour number is used (not the place in the list); more than six groups share rows, the later one wins where they overlap
+            session::Clip d;
+            d.start = 0; d.offset = 0; d.length = 10000;
+            for (int g = 0; g < 8; ++g) { const std::string nm = "g" + std::to_string(g); d.noteSets[nm] = {{g * 100, g * 100 + 50}}; d.noteSetOrder.push_back(nm); d.noteSetColor[nm] = 7 - g; }
+            d.noteSets["wide"] = {{0, 5000}}; d.noteSetOrder.push_back("wide"); d.noteSetColor["wide"] = 11;   // the 9th group: row 8 % 6 = 2, the row of g2
+            const auto bs = App::clipSelectionBands(d);
+            CHECK(bs.size() == 9);
+            bool ok = true;
+            for (const auto& bd : bs) { if (bd.row != bd.group % App::kBandRows) ok = false; if (bd.group < 8 && bd.color != 7 - bd.group) ok = false; if (bd.group == 8 && bd.color != 11) ok = false; }
+            CHECK(ok);
+            CHECK(App::selectionAtBand(d, 220, 2) == "wide" && App::selectionAtBand(d, 5100, 2).empty());   // g2 (200..250) and the 9th share row 2: the later one answers
+            CHECK(App::selectionAtBand(d, 20, 0) == "g0");                                                 // row 0 holds g0 and g6 only; g6 is at 600
           }
           c.noteSets.clear(); c.noteSetOrder.clear();
           CHECK(App::clipSelectionBands(c).empty());

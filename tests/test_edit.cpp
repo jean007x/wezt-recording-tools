@@ -263,6 +263,22 @@ void testSessionVcaAndSave() {
       s.removeClip(a, cid);
       s.setClipNoteSet(a, noteClip, "span", {}); s.setClipNoteSet(a, noteClip, "far", {});
     }
+    {  // colours stay with a group
+      const std::string x = "cho rus=1", y = "beta";
+      const int cx = s.clipNoteSetColor(a, noteClip, x), cy = s.clipNoteSetColor(a, noteClip, y);
+      CHECK(cx >= 0 && cy >= 0 && cx != cy && s.clipNoteSetColor(a, noteClip, "nope") == -1);
+      CHECK(s.moveClipNoteSet(a, noteClip, y, 0) && s.clipNoteSetColor(a, noteClip, y) == cy && s.clipNoteSetColor(a, noteClip, x) == cx);   // reordering leaves colours alone
+      CHECK(s.renameClipNoteSet(a, noteClip, y, "renamed") && s.clipNoteSetColor(a, noteClip, "renamed") == cy && s.clipNoteSetColor(a, noteClip, y) == -1);
+      const int ca = s.clipNoteSetColor(a, noteClip, "alpha");
+      CHECK(s.setClipNoteSet(a, noteClip, "third", {{1, 2}}));
+      const int c3 = s.clipNoteSetColor(a, noteClip, "third");
+      CHECK(c3 != cx && c3 != cy && c3 != ca);                                           // the lowest number nobody uses
+      CHECK(s.setClipNoteSet(a, noteClip, "third", {}) && s.clipNoteSetColor(a, noteClip, "third") == -1);
+      CHECK(s.setClipNoteSet(a, noteClip, "fourth", {{1, 2}}) && s.clipNoteSetColor(a, noteClip, "fourth") == c3);   // a deleted group's number is free again
+      CHECK(s.setClipNoteSetColor(a, noteClip, "fourth", 20) && s.clipNoteSetColor(a, noteClip, "fourth") == 20);     // more than twelve is fine
+      CHECK(!s.setClipNoteSetColor(a, noteClip, "nope", 1) && !s.setClipNoteSetColor(a, noteClip, "fourth", -1));
+      CHECK(s.setClipNoteSet(a, noteClip, "fourth", {}) && s.renameClipNoteSet(a, noteClip, "renamed", y) && s.moveClipNoteSet(a, noteClip, y, 1));   // back to how it was
+    }
     CHECK(s.moveClipNoteSet(a, noteClip, "alpha", 1) && s.setClipNoteSet(a, noteClip, "beta", {}) && s.clipNoteSetNames(a, noteClip).size() == 2);   // removing a name drops it from the order
   }
   CHECK(s.save((dir / "t.wezt").string()));
@@ -282,6 +298,7 @@ void testSessionVcaAndSave() {
     CHECK(pl.size() == 1 && pl[0].name == "snare take" && pl[0].muted && pl[0].gainEnv.points().size() == 2);
     const auto sets = l->clipNoteSets(ids[0], pl[0].id);   // Pitch Editor selections come back with the clip, name and spans exact
     CHECK(l->clipNoteSetNames(ids[0], pl[0].id) == (std::vector<std::string>{"cho rus=1", "alpha"}));   // the order comes back, not sorted by name
+    CHECK(l->clipNoteSetColor(ids[0], pl[0].id, "cho rus=1") >= 0 && l->clipNoteSetColor(ids[0], pl[0].id, "alpha") >= 0 && l->clipNoteSetColor(ids[0], pl[0].id, "cho rus=1") != l->clipNoteSetColor(ids[0], pl[0].id, "alpha"));   // colours are saved and loaded
     CHECK(sets.size() == 2 && sets.count("cho rus=1") == 1 && sets.at("cho rus=1").size() == 2 && sets.at("cho rus=1")[1].first == 9000 && sets.at("cho rus=1")[1].second == 12000);
   }
   fs::remove_all(dir);

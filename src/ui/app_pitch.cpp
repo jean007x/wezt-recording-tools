@@ -332,32 +332,54 @@ bool App::deleteSelectedClipSelection(const std::string& name) {
 
 std::vector<App::SelectionBand> App::clipSelectionBands(const session::Clip& c) {
   std::vector<SelectionBand> r;
-  int row = 0;
+  int group = 0;
   for (const auto& nm : c.noteSetOrder) {
     const auto it = c.noteSets.find(nm);
     if (it == c.noteSets.end()) continue;
+    const auto col = c.noteSetColor.find(nm);
+    const int color = col == c.noteSetColor.end() ? group : col->second;
     for (const auto& sp : it->second) {
       const std::int64_t a = std::max(c.start, c.start + sp.first - c.offset), b = std::min(c.start + c.length, c.start + sp.second - c.offset);
-      if (b > a) r.push_back({row, a, b});
+      if (b > a) r.push_back({group % kBandRows, a, b, color, group});
     }
-    ++row;
+    ++group;
   }
   return r;
 }
 
-unsigned App::selectionBandColor(int row) {
-  static const ImU32 kBand[kBandRows] = {IM_COL32(255, 196, 60, 220), IM_COL32(90, 200, 255, 220), IM_COL32(255, 110, 150, 220), IM_COL32(130, 230, 130, 220), IM_COL32(190, 140, 255, 220), IM_COL32(255, 150, 70, 220)};
-  return kBand[(row % kBandRows + kBandRows) % kBandRows];
+unsigned App::selectionBandColor(int colorNumber) {
+  static const ImU32 kBand[kBandColors] = {IM_COL32(255, 196, 60, 220), IM_COL32(90, 200, 255, 220), IM_COL32(255, 110, 150, 220), IM_COL32(130, 230, 130, 220),
+                                           IM_COL32(190, 140, 255, 220), IM_COL32(255, 150, 70, 220), IM_COL32(60, 220, 200, 220), IM_COL32(230, 90, 90, 220),
+                                           IM_COL32(170, 200, 60, 220), IM_COL32(110, 130, 255, 220), IM_COL32(240, 160, 210, 220), IM_COL32(200, 200, 200, 220)};
+  return kBand[(colorNumber % kBandColors + kBandColors) % kBandColors];
+}
+
+static const std::string* groupNameAt(const session::Clip& c, std::int64_t frame, int row, int* spans) {
+  // the last-listed group whose bar on this row covers the frame (it is drawn on top of earlier ones)
+  const auto bands = App::clipSelectionBands(c);
+  int best = -1;
+  for (const auto& bd : bands) if (bd.row == row && frame >= bd.start && frame < bd.end) best = std::max(best, bd.group);
+  if (best < 0) return nullptr;
+  int k = 0;
+  for (const auto& nm : c.noteSetOrder) {
+    const auto it = c.noteSets.find(nm);
+    if (it == c.noteSets.end()) continue;
+    if (k++ == best) { if (spans) *spans = static_cast<int>(it->second.size()); return &nm; }
+  }
+  return nullptr;
 }
 
 std::string App::selectionAtBand(const session::Clip& c, std::int64_t frame, int row) {
   if (row < 0 || row >= kBandRows) return {};
-  for (const auto& bd : clipSelectionBands(c)) {
-    if (bd.row != row || frame < bd.start || frame >= bd.end) continue;
-    int k = 0;
-    for (const auto& nm : c.noteSetOrder) { if (!c.noteSets.count(nm)) continue; if (k++ == row) return nm; }
-  }
-  return {};
+  const std::string* n = groupNameAt(c, frame, row, nullptr);
+  return n ? *n : std::string();
+}
+
+std::string App::selectionBandTip(const session::Clip& c, std::int64_t frame, int row) {
+  if (row < 0 || row >= kBandRows) return {};
+  int spans = 0;
+  const std::string* n = groupNameAt(c, frame, row, &spans);
+  return n ? *n + "  (" + std::to_string(spans) + (spans == 1 ? " note)" : " notes)") : std::string();
 }
 
 int App::selectionBandRowAt(float laneTopY, float laneH, float y, float rowH) {
@@ -366,6 +388,9 @@ int App::selectionBandRowAt(float laneTopY, float laneH, float y, float rowH) {
   for (int k = 0; k < kBandRows; ++k) { const float y1 = bottom - static_cast<float>(k) * (rowH + 1.f); if (y >= y1 - rowH - 1.f && y <= y1 + 1.f) return k; }
   return -1;
 }
+
+int App::selectionColorOfSelectedClip(const std::string& name) const { return selClip_ < 0 ? -1 : session_->clipNoteSetColor(selTrack_, selClip_, name); }
+int App::pitchSelectionColor(const std::string& name) const { return session_->clipNoteSetColor(pitchClipTrack_, pitchClipId_, name); }
 
 bool App::pitchOpenSelection(const std::string& name) {
   if (!editPitchOfSelection()) return false;     // analyzes the selected clip (and says why when it cannot)
@@ -530,8 +555,8 @@ void App::drawPitchEditor() {
     int rowNo = 0;
     for (const auto& n : pitchSavedSelections()) {
       ImGui::PushID(n.c_str());
-      if (rowNo < kBandRows) {   // the colour of this group's bar on the timeline
-        ImGui::ColorButton("##band", ImGui::ColorConvertU32ToFloat4(selectionBandColor(rowNo)), ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoDragDrop | ImGuiColorEditFlags_NoPicker, ImVec2(ImGui::GetFrameHeight() * 0.6f, ImGui::GetFrameHeight() * 0.6f));
+      if (const int cn = pitchSelectionColor(n); cn >= 0) {   // the colour of this group's bar on the timeline
+        ImGui::ColorButton("##band", ImGui::ColorConvertU32ToFloat4(selectionBandColor(cn)), ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoDragDrop | ImGuiColorEditFlags_NoPicker, ImVec2(ImGui::GetFrameHeight() * 0.6f, ImGui::GetFrameHeight() * 0.6f));
         ImGui::SameLine(0.f, 3.f);
       }
       ++rowNo;
