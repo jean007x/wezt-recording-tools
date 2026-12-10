@@ -63,6 +63,7 @@ class Producer {
   // Renames a saved selection and/or moves it to a 1-based position among the clip's selections.
   // Copies a saved selection of the analyzed clip to another clip (number counted from 1 in time order), matching notes by place on the timeline.
   Outcome copyPitchSelection(const std::string& track, const std::string& name, const std::string& toTrack, int toClip, const std::string& newName = {});
+  Outcome listPitchSelections(const std::string& track = {});   // every saved selection of every track (or one track): clip, name, colour, hidden, notes and time range
   Outcome organizePitchSelection(const std::string& track, const std::string& name, const std::string& newName, int position = 0);
   Outcome editPitchNotes(const std::string& track, const std::vector<PitchEdit>& edits, const std::string& snapKey = {}, double snapStrength = 1.0, bool snapSemitones = false, const std::string& editsCsv = {}, bool preview = false, bool importSelections = false);
   // Timeline interchange. Export writes `outFile` (a full path chosen by the caller): OTIO holds every track, EDL one track (by name).

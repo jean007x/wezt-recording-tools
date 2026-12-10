@@ -56,3 +56,6 @@ A track with saved selections shows a "sel N" badge on its mixer strip; clicking
 
 ### Double-click and the assistant
 In the per-track list a click opens a group in the Pitch Editor; a double-click also zooms the edit view to the group's first note (about 300 px wide) and puts the playhead on it. In the Assistant window the "My saved selections" button, or asking "list my saved selections" / "my pitch selections", gives every saved group of every track in words. Not yet seen on a real screen.
+
+### list_pitch_selections and Zoom to this selection
+The Claude connector's read-only `list_pitch_selections` (optional `track`) lists every saved group of every track: clip number, name, note count, time range in seconds from the clip start, and whether its bar is hidden. It needs no analysis first. The clip's right-click "Pitch selections" menu has "Zoom to this selection" per group, the same zoom as the double-click in the track list (not seen on a real screen).

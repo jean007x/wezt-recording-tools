@@ -1,5 +1,6 @@
 #include "ai/producer.h"
 
+#include <cstdio>
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -371,6 +372,42 @@ Outcome Producer::copyPitchSelection(const std::string& trackName, const std::st
   if (!s_.clipNoteSets(t, pitchClip_).count(name)) return {false, "This clip has no saved selection called \"" + name + "\"."};
   if (!s_.copyClipNoteSet(t, pitchClip_, name, to, toId, newName)) return {false, "Could not copy: the target clip already has a selection with that name (give new_name), or the notes do not overlap the target clip on the timeline."};
   return {true, "Copied \"" + name + "\" to clip " + std::to_string(toClip) + " of \"" + s_.track(to)->name + "\" as \"" + (newName.empty() ? name : newName) + "\", matching notes by place on the timeline. Analyze that clip to see it."};
+}
+
+Outcome Producer::listPitchSelections(const std::string& trackName) {
+  std::vector<TrackId> ids;
+  if (!trackName.empty()) {
+    const TrackId t = trackByName(trackName);
+    if (t < 0) return {false, "I could not find a track called \"" + trackName + "\"."};
+    ids.push_back(t);
+  } else ids = s_.trackIds();
+  const double rate = s_.sampleRate();
+  std::string out;
+  int groups = 0;
+  for (const TrackId t : ids) {
+    const session::Track* tr = s_.track(t);
+    if (!tr) continue;
+    int clipNo = 0;
+    for (const auto& c : tr->source->playlist()) {
+      ++clipNo;
+      if (c.noteSets.empty()) continue;
+      out += tr->name + ", clip " + std::to_string(clipNo) + (c.name.empty() ? "" : " (" + c.name + ")") + ":\n";
+      for (const auto& nm : c.noteSetOrder) {
+        const auto it = c.noteSets.find(nm);
+        if (it == c.noteSets.end() || it->second.empty()) continue;
+        std::int64_t a = it->second.front().first, b = it->second.front().second;
+        for (const auto& sp : it->second) { a = std::min(a, sp.first); b = std::max(b, sp.second); }
+        char buf[160];
+        std::snprintf(buf, sizeof buf, "  \"%s\": %zu note(s), %.2f-%.2f s of the clip%s\n", nm.c_str(), it->second.size(),
+                      static_cast<double>(std::max<std::int64_t>(0, a - c.offset)) / rate, static_cast<double>(std::max<std::int64_t>(0, b - c.offset)) / rate,
+                      c.noteSetHidden.count(nm) ? ", bar hidden" : "");
+        out += buf;
+        ++groups;
+      }
+    }
+  }
+  if (groups == 0) return {true, "No saved selections yet. Use save_pitch_selection after analyze_pitch_notes."};
+  return {true, std::to_string(groups) + " saved selection(s):\n" + out};
 }
 
 Outcome Producer::organizePitchSelection(const std::string& trackName, const std::string& name, const std::string& newName, int position) {

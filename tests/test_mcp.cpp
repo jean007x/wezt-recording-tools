@@ -124,6 +124,9 @@ int main() {
         call(s, "save_pitch_selection", "{\"track\":\"Melody\",\"name\":\"aa\",\"notes\":[2]}", &err); CHECK(!err);
         t = call(s, "organize_pitch_selection", "{\"track\":\"Melody\",\"name\":\"aa\",\"new_name\":\"bb\",\"position\":1}", &err);
         CHECK(!err && t.find("\"bb\", \"zz\"") != std::string::npos);                    // renamed and moved first
+        t = call(s, "list_pitch_selections", "{}", &err);
+        CHECK(!err && t.find("\"bb\"") != std::string::npos && t.find("\"zz\"") != std::string::npos && t.find("note(s)") != std::string::npos);
+        call(s, "list_pitch_selections", "{\"track\":\"Nope\"}", &err); CHECK(err);
         t = call(s, "edit_pitch_notes", "{\"track\":\"Melody\",\"edits\":[{\"semitones\":1,\"notes\":[1,2]}],\"preview\":true}", &err);
         CHECK(!err && t.find(",selection\n") != std::string::npos && t.find(",zz\n") != std::string::npos && t.find(",bb\n") != std::string::npos);
         call(s, "organize_pitch_selection", "{\"track\":\"Melody\",\"name\":\"bb\",\"new_name\":\"zz\"}", &err); CHECK(err);   // taken

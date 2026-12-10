@@ -1085,6 +1085,7 @@ void App::drawEdit() {
         }
         if (!ImGui::BeginMenu((std::string("    ") + nm + "  (" + std::to_string(count) + " notes)").c_str())) continue;
         if (ImGui::MenuItem("Open in the Pitch Editor")) pitchOpenSelection(nm);
+        if (ImGui::MenuItem("Zoom to this selection")) pitchFocusSelection(selTrack_, selClip_, nm);
         ImGui::SetNextItemWidth(style::px(150.f)); ImGui::InputText("new name", &renameTo);
         if (ImGui::MenuItem("Rename") && renameSelectedClipSelection(nm, renameTo)) renameTo.clear();
         {
