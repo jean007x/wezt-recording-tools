@@ -1176,7 +1176,9 @@ void App::drawMenu() {
   if (ImGui::BeginMenu("View")) {
     item(Command::ToggleMixEdit); item(Command::ShowTransport); ImGui::Separator();
     item(Command::ZoomIn); item(Command::ZoomOut); item(Command::ZoomSession); item(Command::ZoomSelection); ImGui::Separator();
-    item(Command::OpenSampler); item(Command::OpenImmersivePanner); item(Command::NextPitchSelection); item(Command::PreviousPitchSelection); item(Command::ShowMemoryLocations);
+    item(Command::OpenSampler); item(Command::OpenImmersivePanner); item(Command::NextPitchSelection); item(Command::PreviousPitchSelection);
+    if (ImGui::MenuItem("Selection step wraps around", nullptr, pitchStepWrap_)) pitchStepWrap_ = !pitchStepWrap_;
+    if (ImGui::MenuItem("Selection step sets the loop", nullptr, pitchStepLoop_)) pitchStepLoop_ = !pitchStepLoop_; item(Command::ShowMemoryLocations);
     if (ImGui::MenuItem("Piano Roll", nullptr, showPianoRoll_)) showPianoRoll_ = !showPianoRoll_;
     if (ImGui::MenuItem("Score", nullptr, showScore_)) showScore_ = !showScore_;
     if (ImGui::MenuItem("Clips and Playlists", nullptr, showClips_)) showClips_ = !showClips_;

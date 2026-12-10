@@ -253,6 +253,10 @@ class App {
   bool pitchSetSelectionColor(const std::string& name, int colorNumber);
   bool pitchSetSelectionHidden(const std::string& name, bool hidden);
   bool pitchSelectionHidden(const std::string& name) const;
+  bool pitchStepWrap() const { return pitchStepWrap_; }                    // Next/Previous Pitch Selection go round from the last group to the first (and back)
+  void setPitchStepWrap(bool on) { pitchStepWrap_ = on; }
+  bool pitchStepLoop() const { return pitchStepLoop_; }                    // stepping also sets the loop-playback region to the group's first note
+  void setPitchStepLoop(bool on) { pitchStepLoop_ = on; }
   bool stepPitchSelection(int direction);                                  // +1 / -1: the next / previous saved group of the selected track after the playhead (by its first note): selects its clip, zooms and moves the playhead there
   bool pitchFocusSelection(session::TrackId t, int clipId, const std::string& name);   // zooms the edit view to the group's first note and puts the playhead there
   std::string pitchSelectionsSummary() const;                               // every saved selection of every track, in words (the assistant's answer)
@@ -625,6 +629,7 @@ class App {
   std::map<session::TrackId, std::pair<session::TrackId, bool>> frozen_;   // original -> (rendered track, original was muted)
   int firstTrack_ = 0, trackLevel_ = 1, gridIdx_ = 2, nudgeIdx_ = 3;
   float waveScale_ = 1.f, viewWidthPx_ = 1000.f;
+  bool pitchStepWrap_ = false, pitchStepLoop_ = false;   // view settings for stepping through saved selections (not saved)
   bool showSelectionBands_ = true; bool showWaves_ = true, showMixFloat_ = false, showVolAuto_ = false; int autoLane_ = 0;   // autoLane_: 0 = volume, 1 = pan   // showVolAuto_: draw/edit volume automation on the timeline
   int volDrag_ = -1; int volDragTrack_ = -1;
   struct ZoomPreset { bool set = false; float fpp = 200.f; double scroll = 0.0; } zoomPresets_[5];

@@ -1139,13 +1139,30 @@ int main() {
                 CHECK(app.pitchSelectionsSummary().find("Saved selections:") == 0);
                 CHECK(!app.pitchFocusSelection(app.selectedTrack(), 99999, "nope"));
                 {  // step through the track's groups by key command: from the start the next one is ahead, and there is none before it
-                  app.engine().transport().locate(0);
+                  app.engine().transport().locate(0); app.engine().transport().beginBlock();   // no audio thread here: apply the request by hand
                   CHECK(!app.stepPitchSelection(-1));
-                  CHECK(app.stepPitchSelection(+1));
+                  CHECK(app.stepPitchSelection(+1)); app.engine().transport().beginBlock();
                   const auto at = app.engine().transport().position();
-                  app.execute(Command::NextPitchSelection);
+                  app.execute(Command::NextPitchSelection); app.engine().transport().beginBlock();
                   CHECK(app.engine().transport().position() >= at);   // never steps backwards
-                  app.execute(Command::PreviousPitchSelection);
+                  app.execute(Command::PreviousPitchSelection); app.engine().transport().beginBlock();
+                  {  // wrap around: with a playhead past every group, "next" finds none until wrap is on, then goes back to the first
+                    int guard = 0;
+                    while (guard++ < 50 && app.stepPitchSelection(+1)) app.engine().transport().beginBlock();   // walk to the last group
+                    CHECK(!app.pitchStepWrap() && guard < 50 && !app.stepPitchSelection(+1));
+                    app.engine().transport().beginBlock();
+                    const auto last = app.engine().transport().position();
+                    app.setPitchStepWrap(true);
+                    CHECK(app.stepPitchSelection(+1)); app.engine().transport().beginBlock(); CHECK(app.engine().transport().position() <= last);
+                    app.engine().transport().locate(0); app.engine().transport().beginBlock();
+                    CHECK(app.stepPitchSelection(-1));   // nothing before the start: wraps to the last group
+                    app.setPitchStepWrap(false);
+                    // loop: stepping sets a loop region on the group
+                    app.engine().transport().clearLoop(); app.engine().transport().locate(0); app.engine().transport().beginBlock();
+                    app.setPitchStepLoop(true);
+                    CHECK(app.stepPitchSelection(+1) && app.engine().transport().looping());
+                    app.setPitchStepLoop(false); app.engine().transport().clearLoop();
+                  }
                 }
                 CHECK(!app.pitchOpenSelectionOn(app.selectedTrack(), 99999, "nope"));
                 CHECK(app.showSelectionBands()); app.setShowSelectionBands(false); CHECK(!app.showSelectionBands()); app.setShowSelectionBands(true);
