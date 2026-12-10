@@ -211,7 +211,7 @@ bool App::isImplemented(Command c) const {
     case Command::ZoomSelection: case Command::FillWindowWithSelection: case Command::ShowAllClips:
     case Command::NewTrack: case Command::AddTrack: case Command::RemoveTrack: case Command::DuplicateTrack:
     case Command::NewSession: case Command::OpenSession: case Command::SaveSession: case Command::SaveSessionAs: case Command::BounceMix:
-    case Command::ImportAudio: case Command::OpenSampler: case Command::OpenImmersivePanner: case Command::SelectAll:
+    case Command::ImportAudio: case Command::OpenSampler: case Command::OpenImmersivePanner: case Command::NextPitchSelection: case Command::PreviousPitchSelection: case Command::SelectAll:
     case Command::Undo: case Command::Redo: case Command::StripSilence: case Command::ShowMemoryLocations:
       return true;
     default: return false;
@@ -430,6 +430,8 @@ void App::execute(Command c) {
     case Command::ImportAudio: openFileAction("import"); break;
     case Command::OpenSampler: showSampler_ = true; break;
     case Command::OpenImmersivePanner: showImmersive_ = true; break;
+    case Command::NextPitchSelection: stepPitchSelection(+1); break;
+    case Command::PreviousPitchSelection: stepPitchSelection(-1); break;
     default: break;
   }
 }
@@ -1174,7 +1176,7 @@ void App::drawMenu() {
   if (ImGui::BeginMenu("View")) {
     item(Command::ToggleMixEdit); item(Command::ShowTransport); ImGui::Separator();
     item(Command::ZoomIn); item(Command::ZoomOut); item(Command::ZoomSession); item(Command::ZoomSelection); ImGui::Separator();
-    item(Command::OpenSampler); item(Command::OpenImmersivePanner); item(Command::ShowMemoryLocations);
+    item(Command::OpenSampler); item(Command::OpenImmersivePanner); item(Command::NextPitchSelection); item(Command::PreviousPitchSelection); item(Command::ShowMemoryLocations);
     if (ImGui::MenuItem("Piano Roll", nullptr, showPianoRoll_)) showPianoRoll_ = !showPianoRoll_;
     if (ImGui::MenuItem("Score", nullptr, showScore_)) showScore_ = !showScore_;
     if (ImGui::MenuItem("Clips and Playlists", nullptr, showClips_)) showClips_ = !showClips_;

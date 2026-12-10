@@ -1138,6 +1138,15 @@ int main() {
                 CHECK(app.trackPitchSelectionCount(app.selectedTrack()) >= 1);
                 CHECK(app.pitchSelectionsSummary().find("Saved selections:") == 0);
                 CHECK(!app.pitchFocusSelection(app.selectedTrack(), 99999, "nope"));
+                {  // step through the track's groups by key command: from the start the next one is ahead, and there is none before it
+                  app.engine().transport().locate(0);
+                  CHECK(!app.stepPitchSelection(-1));
+                  CHECK(app.stepPitchSelection(+1));
+                  const auto at = app.engine().transport().position();
+                  app.execute(Command::NextPitchSelection);
+                  CHECK(app.engine().transport().position() >= at);   // never steps backwards
+                  app.execute(Command::PreviousPitchSelection);
+                }
                 CHECK(!app.pitchOpenSelectionOn(app.selectedTrack(), 99999, "nope"));
                 CHECK(app.showSelectionBands()); app.setShowSelectionBands(false); CHECK(!app.showSelectionBands()); app.setShowSelectionBands(true);
               }

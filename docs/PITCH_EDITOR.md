@@ -59,3 +59,6 @@ In the per-track list a click opens a group in the Pitch Editor; a double-click 
 
 ### list_pitch_selections and Zoom to this selection
 The Claude connector's read-only `list_pitch_selections` (optional `track`) lists every saved group of every track: clip number, name, note count, time range in seconds from the clip start, and whether its bar is hidden. It needs no analysis first. The clip's right-click "Pitch selections" menu has "Zoom to this selection" per group, the same zoom as the double-click in the track list (not seen on a real screen).
+
+### Next / previous selection
+Alt+Right and Alt+Left (Edit menu: "Next Pitch Selection", "Previous Pitch Selection") step through the selected track's saved groups in time order by their first note: they select the group's clip, zoom to the note and move the playhead there. At the last or first group the status line says so and nothing moves. Only the command logic is tested; not tried with a real keyboard or screen.

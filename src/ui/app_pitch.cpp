@@ -404,6 +404,28 @@ bool App::trackHasPitchSelections(session::TrackId id) const {
   return false;
 }
 
+bool App::stepPitchSelection(int dir) {
+  const session::Track* tr = session_->track(selTrack_);
+  if (!tr) { setStatus("Select a track first"); return false; }
+  struct Hit { std::int64_t at; int clip; std::string name; };
+  std::vector<Hit> hits;
+  for (const auto& c : tr->source->playlist())
+    for (const auto& kv : c.noteSets) {
+      if (kv.second.empty()) continue;
+      const auto first = *std::min_element(kv.second.begin(), kv.second.end());
+      hits.push_back({std::max(c.start, c.start + first.first - c.offset), c.id, kv.first});
+    }
+  std::sort(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) { return a.at < b.at; });
+  const std::int64_t now = engine_->transport().position();
+  const Hit* pick = nullptr;
+  if (dir > 0) { for (const auto& h : hits) if (h.at > now) { pick = &h; break; } }
+  else for (const auto& h : hits) if (h.at < now) pick = &h;
+  if (!pick) { setStatus(hits.empty() ? "This track has no saved selections" : dir > 0 ? "No later selection on this track" : "No earlier selection on this track"); return false; }
+  selClip_ = pick->clip;
+  setStatus("Selection \"" + pick->name + "\"");
+  return pitchFocusSelection(selTrack_, pick->clip, pick->name);
+}
+
 bool App::pitchFocusSelection(session::TrackId t, int clipId, const std::string& name) {
   const session::Track* tr = session_->track(t);
   if (!tr) return false;

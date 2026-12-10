@@ -51,7 +51,7 @@ const CommandInfo kCommands[] = {
   {Command::NewSession,"New Session"},{Command::OpenSession,"Open Session"},{Command::CloseSession,"Close Session"},
   {Command::SaveSession,"Save Session"},{Command::SaveSessionAs,"Save Session As"},{Command::BounceMix,"Bounce Mix"},
   {Command::ImportAudio,"Import Audio"},{Command::OpenRecent,"Open Most Recent"},
-  {Command::OpenSampler,"Sampler"},{Command::OpenImmersivePanner,"Immersive Panner"},
+  {Command::OpenSampler,"Sampler"},{Command::OpenImmersivePanner,"Immersive Panner"},{Command::NextPitchSelection,"Next Pitch Selection"},{Command::PreviousPitchSelection,"Previous Pitch Selection"},
 };
 
 std::string upper(std::string s) { for (auto& c : s) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c))); return s; }
@@ -242,6 +242,8 @@ Keymap Keymap::protoolsDefaults() {
   // Wezt additions (no Pro Tools equivalent)
   b(Key::S, kAlt | kShift, C::OpenSampler);
   b(Key::P, kAlt | kShift, C::OpenImmersivePanner);
+  b(Key::Right, kAlt, C::NextPitchSelection);
+  b(Key::Left, kAlt, C::PreviousPitchSelection);
   // "Add track" / "Remove track" are the +/- buttons; the keys below are our own.
   b(Key::Equals, kCtrl | kShift, C::AddTrack);
   b(Key::Delete, kCtrl | kShift, C::RemoveTrack);

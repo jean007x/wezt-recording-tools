@@ -46,7 +46,7 @@ enum class Command : std::uint16_t {
   // file
   NewSession, OpenSession, CloseSession, SaveSession, SaveSessionAs, BounceMix, ImportAudio, OpenRecent,
   // Wezt additions
-  OpenSampler, OpenImmersivePanner,
+  OpenSampler, OpenImmersivePanner, NextPitchSelection, PreviousPitchSelection,
   Count_
 };
 
