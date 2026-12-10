@@ -581,7 +581,9 @@ void App::drawEdit() {
       if (hasSelections) {   // all saved-selection bars on or off (the same setting as "Show selection bars" in the clip menu)
         ImGui::SetCursorPos(ImVec2(st::px(14.f) + W - st::px(38.f) - st::px(36.f) + st::px(2.f), st::px(4.f)));
         if (sBtn("bars", showSelectionBands_, 0xFFC8A03C, 34)) showSelectionBands_ = !showSelectionBands_;
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Show or hide the bars of the saved Pitch Editor selections along the clips");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Show or hide the bars of the saved Pitch Editor selections along the clips\nRight-click: list the track's selections");
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) ImGui::OpenPopup("##tracksel");
+        if (ImGui::BeginPopup("##tracksel")) { drawPitchSelectionList(id); ImGui::EndPopup(); }
       }
       // buttons row
       ImGui::SetCursorPos(small ? ImVec2(st::px(132.f), st::px(4.f)) : ImVec2(st::px(14.f), st::px(30.f)));

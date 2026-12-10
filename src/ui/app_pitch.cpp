@@ -404,6 +404,45 @@ bool App::trackHasPitchSelections(session::TrackId id) const {
   return false;
 }
 
+int App::trackPitchSelectionCount(session::TrackId id) const {
+  const session::Track* t = session_->track(id);
+  int n = 0;
+  if (t) for (const auto& c : t->source->playlist()) n += static_cast<int>(c.noteSets.size());
+  return n;
+}
+
+bool App::pitchOpenSelectionOn(session::TrackId t, int clipId, const std::string& name) {
+  const session::Track* tr = session_->track(t);
+  if (!tr) return false;
+  bool has = false;
+  for (const auto& c : tr->source->playlist()) if (c.id == clipId && c.noteSets.count(name)) has = true;
+  if (!has) return false;
+  selTrack_ = t; selClip_ = clipId;
+  return pitchOpenSelection(name);
+}
+
+void App::drawPitchSelectionList(session::TrackId t) {
+  const session::Track* tr = session_->track(t);
+  ImGui::TextDisabled("Pitch selections");
+  if (!tr || trackPitchSelectionCount(t) == 0) { ImGui::TextDisabled("none saved"); return; }
+  for (const auto& c : tr->source->playlist()) {
+    if (c.noteSets.empty()) continue;
+    ImGui::TextUnformatted(c.name.empty() ? "clip" : c.name.c_str());
+    for (const auto& nm : c.noteSetOrder) {
+      const auto it = c.noteSets.find(nm);
+      if (it == c.noteSets.end()) continue;
+      const auto col = c.noteSetColor.find(nm);
+      ImGui::PushID(c.id * 1000 + static_cast<int>(std::hash<std::string>{}(nm) % 997));
+      const ImVec2 p = ImGui::GetCursorScreenPos();
+      ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p.x + 2.f, p.y + 3.f), ImVec2(p.x + 10.f, p.y + 13.f), selectionBandColor(col == c.noteSetColor.end() ? 0 : col->second));
+      ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 16.f);
+      const std::string label = nm + "  (" + std::to_string(it->second.size()) + (it->second.size() == 1 ? " note)" : " notes)");
+      if (ImGui::Selectable(label.c_str())) { pitchOpenSelectionOn(t, c.id, nm); ImGui::CloseCurrentPopup(); }
+      ImGui::PopID();
+    }
+  }
+}
+
 int App::drawColorChoice(int current) {
   int picked = -1;
   const float side = ImGui::GetFrameHeight() * 0.7f;

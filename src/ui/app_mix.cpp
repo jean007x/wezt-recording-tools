@@ -122,6 +122,12 @@ void App::drawMix() {
         ImGui::EndCombo();
       }
     }
+    if (track && trackPitchSelectionCount(tid) > 0) {   // a count badge: click lists the track's saved Pitch Editor selections
+      const std::string lab = "sel " + std::to_string(trackPitchSelectionCount(tid));
+      if (style::chip(lab.c_str(), false, 0xFFC8A03C, ImVec2(stripW - style::px(16.f), style::px(20.f)))) ImGui::OpenPopup("##tracksel");
+      if (ImGui::IsItemHovered()) ImGui::SetTooltip("Saved Pitch Editor selections on this track");
+      if (ImGui::BeginPopup("##tracksel")) { drawPitchSelectionList(tid); ImGui::EndPopup(); }
+    }
     {
       const bool au = strip->automationOn();
       if (style::chip(au ? "auto: read" : "auto: off", au, 0xFF3FA84A, ImVec2(stripW - style::px(16.f), style::px(20.f)))) strip->setAutomationOn(!au);

@@ -253,6 +253,9 @@ class App {
   bool pitchSetSelectionColor(const std::string& name, int colorNumber);
   bool pitchSetSelectionHidden(const std::string& name, bool hidden);
   bool pitchSelectionHidden(const std::string& name) const;
+  int trackPitchSelectionCount(session::TrackId t) const;                   // saved Pitch Editor selections over all clips of the track
+  bool pitchOpenSelectionOn(session::TrackId t, int clipId, const std::string& name);   // selects that clip and opens the group in the Pitch Editor
+  void drawPitchSelectionList(session::TrackId t);                          // the body of the per-track selection list popup (clips and their groups; click one to open it)
   bool trackHasPitchSelections(session::TrackId t) const;                  // any clip of the track has a saved Pitch Editor selection (the header's "bars" chip shows then)
   bool showSelectionBands() const { return showSelectionBands_; }          // all bars on or off in the edit view (a view setting: not saved)
   void setShowSelectionBands(bool on) { showSelectionBands_ = on; }

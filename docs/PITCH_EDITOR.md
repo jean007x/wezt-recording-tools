@@ -50,3 +50,6 @@ A track that has at least one clip with a saved selection shows a small "bars" c
 
 ### Time-stretched clips
 Stretching a clip renders a new file, and its saved selections now scale with it (span frames × new length / old length), so the bars and note matching stay on the same notes. Stretches of a few percent leave a small rounding error. Not yet handled: a clip stretched by something that changes timing non-uniformly.
+
+### Per-track selection list
+A track with saved selections shows a "sel N" badge on its mixer strip; clicking it opens a list of the track's clips and their groups (colour swatch, name, note count). Clicking a group selects that clip and opens the group in the Pitch Editor. The same list opens by right-clicking the "bars" chip on the track header. Only drawn headless so far; the popups were never seen on a real screen.
