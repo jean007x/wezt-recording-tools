@@ -1161,6 +1161,8 @@ int main() {
                     app.engine().transport().clearLoop(); app.engine().transport().locate(0); app.engine().transport().beginBlock();
                     app.setPitchStepLoop(true);
                     CHECK(app.stepPitchSelection(+1) && app.engine().transport().looping());
+                    app.engine().transport().beginBlock();
+                    { const auto until = app.engine().transport().framesUntilLoopEnd(); CHECK(until > 0 && until < 100000000); }   // the loop end is the group's last note end
                     app.setPitchStepLoop(false); app.engine().transport().clearLoop();
                   }
                 }

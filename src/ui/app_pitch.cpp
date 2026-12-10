@@ -414,7 +414,9 @@ bool App::stepPitchSelection(int dir) {
       if (kv.second.empty()) continue;
       const auto first = *std::min_element(kv.second.begin(), kv.second.end());
       const std::int64_t a = std::max(c.start, c.start + first.first - c.offset);
-      hits.push_back({a, std::max(a + 1, std::min(c.start + c.length, c.start + first.second - c.offset)), c.id, kv.first});
+      std::int64_t lastEnd = first.second;
+      for (const auto& sp : kv.second) lastEnd = std::max(lastEnd, sp.second);   // the loop spans the whole group: first note start to last note end
+      hits.push_back({a, std::max(a + 1, std::min(c.start + c.length, c.start + lastEnd - c.offset)), c.id, kv.first});
     }
   std::sort(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) { return a.at < b.at; });
   const std::int64_t now = engine_->transport().position();
