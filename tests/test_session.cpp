@@ -848,6 +848,17 @@ static void testProcessClip() {
       AudioBuffer o = dsp::elasticStretch(x, 2.0, dsp::ElasticMode::Polyphonic, rate); if (o.frames == 0) return false; x = std::move(o); return true; }, &err, true));
     const auto k = s.track(t)->source->playlist()[0];
     CHECK(k.start == 100 && std::llabs(k.length - 2 * before) < before / 20);
+    {   // saved selections follow the stretch: a span at 1000..2000 of a 2x stretch lands near 2000..4000
+      CHECK(s.setClipNoteSet(t, id, "st", {{1000, 2000}}));
+      const std::int64_t len0 = s.track(t)->source->playlist()[0].length;
+      CHECK(s.processClip(t, id, "stretch2", [](AudioBuffer& x, double rate, std::string*) {
+        AudioBuffer o = dsp::elasticStretch(x, 2.0, dsp::ElasticMode::Polyphonic, rate); if (o.frames == 0) return false; x = std::move(o); return true; }, &err, true));
+      const auto k2 = s.track(t)->source->playlist()[0];
+      const double ratio = static_cast<double>(k2.length) / static_cast<double>(len0);
+      const auto sp = s.clipNoteSets(t, id).at("st")[0];
+      CHECK(std::llabs(sp.first - static_cast<std::int64_t>(1000 * ratio)) <= 2 && std::llabs(sp.second - static_cast<std::int64_t>(2000 * ratio)) <= 2);
+      CHECK(ratio > 1.8 && ratio < 2.2);
+    }
   }
   CHECK(!s.processClip(t, 9999, "x", [](AudioBuffer&, double, std::string*) { return true; }, &err));
 }

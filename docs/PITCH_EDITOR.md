@@ -47,3 +47,6 @@ A grey outline in the view marks where an edited note was.
 
 ### "bars" chip on the track header
 A track that has at least one clip with a saved selection shows a small "bars" chip beside its name. It turns all selection bars on or off, the same setting as "Show selection bars" in the clip menu. Tracks without saved selections show no chip. (Only drawn headless so far; never seen on a real screen.)
+
+### Time-stretched clips
+Stretching a clip renders a new file, and its saved selections now scale with it (span frames × new length / old length), so the bars and note matching stay on the same notes. Stretches of a few percent leave a small rounding error. Not yet handled: a clip stretched by something that changes timing non-uniformly.

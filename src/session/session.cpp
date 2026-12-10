@@ -745,7 +745,14 @@ bool Session::processClip(TrackId id, int clipId, const std::string& tag, const 
   std::int64_t got = 0;
   if (!loadWav(n.file, rate_, n.audio, &got, error)) return false;
   for (auto& kv : n.noteSets) {   // the new file starts at the old offset: move the saved note spans with it
-    for (auto& sp : kv.second) { sp.first -= from; sp.second -= from; }
+    for (auto& sp : kv.second) {
+      sp.first -= from; sp.second -= from;
+      if (followLength && got != to - from) {   // a time-stretch: the notes moved with the audio, so the spans scale by the same ratio
+        const double r = static_cast<double>(got) / static_cast<double>(to - from);
+        sp.first = static_cast<std::int64_t>(std::llround(static_cast<double>(sp.first) * r));
+        sp.second = static_cast<std::int64_t>(std::llround(static_cast<double>(sp.second) * r));
+      }
+    }
     kv.second.erase(std::remove_if(kv.second.begin(), kv.second.end(), [](const auto& sp) { return sp.second <= 0; }), kv.second.end());
   }
   for (auto it = n.noteSets.begin(); it != n.noteSets.end();) {
