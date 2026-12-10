@@ -404,6 +404,44 @@ bool App::trackHasPitchSelections(session::TrackId id) const {
   return false;
 }
 
+bool App::pitchFocusSelection(session::TrackId t, int clipId, const std::string& name) {
+  const session::Track* tr = session_->track(t);
+  if (!tr) return false;
+  for (const auto& c : tr->source->playlist()) {
+    if (c.id != clipId) continue;
+    const auto it = c.noteSets.find(name);
+    if (it == c.noteSets.end() || it->second.empty()) return false;
+    const auto first = *std::min_element(it->second.begin(), it->second.end());
+    const std::int64_t a = std::max(c.start, c.start + first.first - c.offset);
+    const std::int64_t len = std::max<std::int64_t>(1, first.second - first.first);
+    framesPerPixel_ = std::clamp(static_cast<float>(len) / 300.f, 2.f, 200000.f);   // the note fills about 300 px
+    scrollFrames_ = std::max(0.0, static_cast<double>(a) - 100.0 * static_cast<double>(framesPerPixel_));
+    engine_->transport().locate(a);
+    return true;
+  }
+  return false;
+}
+
+std::string App::pitchSelectionsSummary() const {
+  std::string r;
+  for (const auto id : session_->trackIds()) {
+    const session::Track* tr = session_->track(id);
+    if (!tr) continue;
+    for (const auto& c : tr->source->playlist()) {
+      if (c.noteSets.empty()) continue;
+      r += tr->name + (c.name.empty() ? "" : " / " + c.name) + ": ";
+      bool f = true;
+      for (const auto& nm : c.noteSetOrder) {
+        const auto it = c.noteSets.find(nm);
+        if (it == c.noteSets.end()) continue;
+        r += (f ? "" : ", ") + nm + " (" + std::to_string(it->second.size()) + ")"; f = false;
+      }
+      r += ". ";
+    }
+  }
+  return r.empty() ? "You have no saved Pitch Editor selections yet. Select notes in the Pitch Editor and use Save selection." : "Saved selections: " + r;
+}
+
 int App::trackPitchSelectionCount(session::TrackId id) const {
   const session::Track* t = session_->track(id);
   int n = 0;
@@ -437,7 +475,10 @@ void App::drawPitchSelectionList(session::TrackId t) {
       ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p.x + 2.f, p.y + 3.f), ImVec2(p.x + 10.f, p.y + 13.f), selectionBandColor(col == c.noteSetColor.end() ? 0 : col->second));
       ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 16.f);
       const std::string label = nm + "  (" + std::to_string(it->second.size()) + (it->second.size() == 1 ? " note)" : " notes)");
-      if (ImGui::Selectable(label.c_str())) { pitchOpenSelectionOn(t, c.id, nm); ImGui::CloseCurrentPopup(); }
+      if (ImGui::Selectable(label.c_str(), false, ImGuiSelectableFlags_AllowDoubleClick | ImGuiSelectableFlags_NoAutoClosePopups)) {   // click opens it; a double-click also zooms to its first note
+        pitchOpenSelectionOn(t, c.id, nm);
+        if (ImGui::IsMouseDoubleClicked(0)) { pitchFocusSelection(t, c.id, nm); ImGui::CloseCurrentPopup(); }
+      }
       ImGui::PopID();
     }
   }

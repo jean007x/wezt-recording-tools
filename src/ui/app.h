@@ -253,6 +253,8 @@ class App {
   bool pitchSetSelectionColor(const std::string& name, int colorNumber);
   bool pitchSetSelectionHidden(const std::string& name, bool hidden);
   bool pitchSelectionHidden(const std::string& name) const;
+  bool pitchFocusSelection(session::TrackId t, int clipId, const std::string& name);   // zooms the edit view to the group's first note and puts the playhead there
+  std::string pitchSelectionsSummary() const;                               // every saved selection of every track, in words (the assistant's answer)
   int trackPitchSelectionCount(session::TrackId t) const;                   // saved Pitch Editor selections over all clips of the track
   bool pitchOpenSelectionOn(session::TrackId t, int clipId, const std::string& name);   // selects that clip and opens the group in the Pitch Editor
   void drawPitchSelectionList(session::TrackId t);                          // the body of the per-track selection list popup (clips and their groups; click one to open it)

@@ -53,3 +53,6 @@ Stretching a clip renders a new file, and its saved selections now scale with it
 
 ### Per-track selection list
 A track with saved selections shows a "sel N" badge on its mixer strip; clicking it opens a list of the track's clips and their groups (colour swatch, name, note count). Clicking a group selects that clip and opens the group in the Pitch Editor. The same list opens by right-clicking the "bars" chip on the track header. Only drawn headless so far; the popups were never seen on a real screen.
+
+### Double-click and the assistant
+In the per-track list a click opens a group in the Pitch Editor; a double-click also zooms the edit view to the group's first note (about 300 px wide) and puts the playhead on it. In the Assistant window the "My saved selections" button, or asking "list my saved selections" / "my pitch selections", gives every saved group of every track in words. Not yet seen on a real screen.

@@ -261,6 +261,7 @@ bool App::musicCommandFromText(const std::string& low, std::string& reply) {
       return true;
     }
   }
+  if (has("saved selection") || has("my selections") || has("pitch selections") || has("list selections")) { reply = pitchSelectionsSummary(); return true; }
   if (has("clash") || has("muddy") || has("mud ")) { reply = prod.analyzeMix().message; return true; }
   if ((has("apply") || has("fix")) && (has("clash") || has("mix") || has("eq"))) { reply = prod.applyMixFixes().message; return true; }
   if (has("make a song") || has("build a song") || has("write a song") || has("compose")) {
@@ -364,6 +365,8 @@ void App::drawAssistantWindow() {
     assistantSay(t);
     ImGui::SetKeyboardFocusHere(-1);
   }
+  if (ImGui::SmallButton("My saved selections")) assistantSay("list my saved selections");
+  ImGui::SameLine();
   // optional local language model, loopback only
   ImGui::SetNextItemWidth(style::px(90.f));
   ImGui::InputInt("local model port", &llmPort_, 0, 0);

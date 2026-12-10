@@ -1136,6 +1136,8 @@ int main() {
                 CHECK(!app.setSelectedClipSelectionHidden("nope", true) && !app.selectedClipSelectionHidden("nope"));
                 CHECK(app.trackHasPitchSelections(app.selectedTrack()) );
                 CHECK(app.trackPitchSelectionCount(app.selectedTrack()) >= 1);
+                CHECK(app.pitchSelectionsSummary().find("Saved selections:") == 0);
+                CHECK(!app.pitchFocusSelection(app.selectedTrack(), 99999, "nope"));
                 CHECK(!app.pitchOpenSelectionOn(app.selectedTrack(), 99999, "nope"));
                 CHECK(app.showSelectionBands()); app.setShowSelectionBands(false); CHECK(!app.showSelectionBands()); app.setShowSelectionBands(true);
               }
