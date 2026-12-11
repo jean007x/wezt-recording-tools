@@ -916,6 +916,7 @@ void App::drawFileDialog() {
             peaks_.clear(); objects_.clear();
             const auto ids = session_->trackIds();
             selTrack_ = ids.empty() ? -1 : ids.front();
+            loadStepSettings();
             markers_.clear(); groups_.clear(); hidden_.clear(); pinned_.clear(); frozen_.clear(); firstTrack_ = 0; sessionName_ = nameOf(dialogPath_);
             if (device_ && _was) { device_->stop(); std::string e2; device_->open(audio::AudioConfig{}, engine_.get(), &e2); }
           });
@@ -1177,12 +1178,12 @@ void App::drawMenu() {
     item(Command::ToggleMixEdit); item(Command::ShowTransport); ImGui::Separator();
     item(Command::ZoomIn); item(Command::ZoomOut); item(Command::ZoomSession); item(Command::ZoomSelection); ImGui::Separator();
     item(Command::OpenSampler); item(Command::OpenImmersivePanner); item(Command::NextPitchSelection); item(Command::PreviousPitchSelection);
-    if (ImGui::MenuItem("Selection step wraps around", nullptr, pitchStepWrap_)) pitchStepWrap_ = !pitchStepWrap_;
-    if (ImGui::MenuItem("Selection step sets the loop", nullptr, pitchStepLoop_)) pitchStepLoop_ = !pitchStepLoop_;
+    if (ImGui::MenuItem("Selection step wraps around", nullptr, pitchStepWrap_)) setPitchStepWrap(!pitchStepWrap_);
+    if (ImGui::MenuItem("Selection step sets the loop", nullptr, pitchStepLoop_)) setPitchStepLoop(!pitchStepLoop_);
     if (ImGui::BeginMenu("Selection loop padding")) {
       for (const int ms : {0, 100, 250, 500, 1000}) {
         const std::string l = ms == 0 ? "None" : std::to_string(ms) + " ms";
-        if (ImGui::MenuItem(l.c_str(), nullptr, pitchStepPadMs_ == ms)) pitchStepPadMs_ = ms;
+        if (ImGui::MenuItem(l.c_str(), nullptr, pitchStepPadMs_ == ms)) setPitchStepPadMs(ms);
       }
       ImGui::EndMenu();
     } item(Command::ShowMemoryLocations);

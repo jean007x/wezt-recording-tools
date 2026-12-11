@@ -64,7 +64,10 @@ The Claude connector's read-only `list_pitch_selections` (optional `track`) list
 Alt+Right and Alt+Left (Edit menu: "Next Pitch Selection", "Previous Pitch Selection") step through the selected track's saved groups in time order by their first note: they select the group's clip, zoom to the note and move the playhead there. At the last or first group the status line says so and nothing moves. Only the command logic is tested; not tried with a real keyboard or screen.
 
 ### Wrap around and loop while stepping
-Two view settings in the Edit menu (not saved with the project): "Selection step wraps around" makes Alt+Right at the last group go to the first (and Alt+Left at the first go to the last); "Selection step sets the loop" also sets the loop-playback region to the whole group (first note start to last note end) each step. Both are off by default. Only the logic is tested, not a real keyboard, loop playback or screen.
+Two view settings in the Edit menu (saved with the project): "Selection step wraps around" makes Alt+Right at the last group go to the first (and Alt+Left at the first go to the last); "Selection step sets the loop" also sets the loop-playback region to the whole group (first note start to last note end) each step. Both are off by default. Only the logic is tested, not a real keyboard, loop playback or screen.
 
 ### Loop padding
-Edit menu → "Selection loop padding" (None, 100, 250, 500, 1000 ms; default None, not saved with the project) widens the loop that "Selection step sets the loop" makes: that much lead-in before the group's first note and tail after its last, so the notes are heard in context. The lead-in stops at the start of the timeline. Logic tested only; not heard on real playback.
+Edit menu → "Selection loop padding" (None, 100, 250, 500, 1000 ms; default None, saved with the project) widens the loop that "Selection step sets the loop" makes: that much lead-in before the group's first note and tail after its last, so the notes are heard in context. The lead-in stops at the start of the timeline. Logic tested only; not heard on real playback.
+
+### Saved with the project
+The wrap, loop and padding choices are stored in the session file (`setting key=… value=…` lines, a general small per-project key/value store) and come back when the project is opened. They are written as soon as you change them and kept with the next Save; opening an older project that has none resets them to off. A new, empty project keeps the current choices.

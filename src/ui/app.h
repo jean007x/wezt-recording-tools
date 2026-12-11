@@ -255,11 +255,13 @@ class App {
   bool pitchSetSelectionHidden(const std::string& name, bool hidden);
   bool pitchSelectionHidden(const std::string& name) const;
   bool pitchStepWrap() const { return pitchStepWrap_; }                    // Next/Previous Pitch Selection go round from the last group to the first (and back)
-  void setPitchStepWrap(bool on) { pitchStepWrap_ = on; }
+  void setPitchStepWrap(bool on) { pitchStepWrap_ = on; saveStepSettings(); }
   int pitchStepPadMs() const { return pitchStepPadMs_; }                  // lead-in and tail (ms) around the looped group
-  void setPitchStepPadMs(int ms) { pitchStepPadMs_ = std::clamp(ms, 0, 2000); }
+  void setPitchStepPadMs(int ms) { pitchStepPadMs_ = std::clamp(ms, 0, 2000); saveStepSettings(); }
+  void saveStepSettings();                                                 // writes the three step settings into the project (saved with it)
+  void loadStepSettings();                                                 // reads them back (after a project is opened)
   bool pitchStepLoop() const { return pitchStepLoop_; }                    // stepping also sets the loop-playback region to the group's first note
-  void setPitchStepLoop(bool on) { pitchStepLoop_ = on; }
+  void setPitchStepLoop(bool on) { pitchStepLoop_ = on; saveStepSettings(); }
   bool stepPitchSelection(int direction);                                  // +1 / -1: the next / previous saved group of the selected track after the playhead (by its first note): selects its clip, zooms and moves the playhead there
   bool pitchFocusSelection(session::TrackId t, int clipId, const std::string& name);   // zooms the edit view to the group's first note and puts the playhead there
   std::string pitchSelectionsSummary() const;                               // every saved selection of every track, in words (the assistant's answer)

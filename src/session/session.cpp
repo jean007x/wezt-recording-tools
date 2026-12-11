@@ -1140,6 +1140,7 @@ bool Session::save(const std::string& path, std::string* error) {
       o << "\n";
     }
   }
+  for (const auto& kv : projectSettings_) o << "setting key=" << enc(kv.first) << " value=" << enc(kv.second) << "\n";
   for (auto& m : memory_.all()) {
     o << "mem number=" << m.number << " name=" << enc(m.name) << " comment=" << enc(m.comment) << " start=" << m.start << " end=" << m.end
       << " zoom=" << m.zoomPreset << " pre=" << m.preRoll << " post=" << m.postRoll << " tracks=";
@@ -1292,6 +1293,9 @@ std::unique_ptr<Session> Session::load(const std::string& path, const InsertFact
       }
       const VcaId v = s->addVca(str(l.kv, "name"), members);
       s->setVcaGain(v, static_cast<float>(num(l.kv, "db", 0)));
+    } else if (l.kind == "setting") {
+      const std::string k = str(l.kv, "key");
+      if (!k.empty()) s->setProjectSetting(k, str(l.kv, "value"));
     } else if (l.kind == "mem") {
       edit::MemoryLocation m;
       m.name = str(l.kv, "name"); m.comment = str(l.kv, "comment");

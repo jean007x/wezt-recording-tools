@@ -1,4 +1,5 @@
 // Pitch Editor: note-level pitch editing of one monophonic clip (see music/note_edit.h).
+#include <cstdlib>
 #include <algorithm>
 #include <iterator>
 #include <cmath>
@@ -402,6 +403,18 @@ bool App::trackHasPitchSelections(session::TrackId id) const {
   if (!t) return false;
   for (const auto& c : t->source->playlist()) if (!c.noteSets.empty()) return true;
   return false;
+}
+
+void App::saveStepSettings() {
+  session_->setProjectSetting("pitchstep.wrap", pitchStepWrap_ ? "1" : "");
+  session_->setProjectSetting("pitchstep.loop", pitchStepLoop_ ? "1" : "");
+  session_->setProjectSetting("pitchstep.pad", pitchStepPadMs_ > 0 ? std::to_string(pitchStepPadMs_) : "");
+}
+
+void App::loadStepSettings() {
+  pitchStepWrap_ = session_->projectSetting("pitchstep.wrap") == "1";
+  pitchStepLoop_ = session_->projectSetting("pitchstep.loop") == "1";
+  pitchStepPadMs_ = std::clamp(static_cast<int>(std::strtol(session_->projectSetting("pitchstep.pad", "0").c_str(), nullptr, 10)), 0, 2000);
 }
 
 bool App::stepPitchSelection(int dir) {

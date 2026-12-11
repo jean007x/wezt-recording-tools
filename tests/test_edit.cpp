@@ -289,6 +289,7 @@ void testSessionVcaAndSave() {
     }
     CHECK(s.moveClipNoteSet(a, noteClip, "alpha", 1) && s.setClipNoteSet(a, noteClip, "beta", {}) && s.clipNoteSetNames(a, noteClip).size() == 2);   // removing a name drops it from the order
   }
+  s.setProjectSetting("pitchstep.pad", "250"); s.setProjectSetting("odd key=1", "a b\nc"); s.setProjectSetting("gone", "x"); s.setProjectSetting("gone", "");
   CHECK(s.save((dir / "t.wezt").string()));
   std::string err;
   auto l = Session::load((dir / "t.wezt").string(), {}, &err);
@@ -308,6 +309,7 @@ void testSessionVcaAndSave() {
     CHECK(l->clipNoteSetNames(ids[0], pl[0].id) == (std::vector<std::string>{"cho rus=1", "alpha"}));   // the order comes back, not sorted by name
     CHECK(l->clipNoteSetColor(ids[0], pl[0].id, "cho rus=1") >= 0 && l->clipNoteSetColor(ids[0], pl[0].id, "alpha") >= 0 && l->clipNoteSetColor(ids[0], pl[0].id, "cho rus=1") != l->clipNoteSetColor(ids[0], pl[0].id, "alpha"));   // colours are saved and loaded
     CHECK(l->clipNoteSetHidden(ids[0], pl[0].id, "alpha") && !l->clipNoteSetHidden(ids[0], pl[0].id, "cho rus=1"));   // the hidden flag is saved and loaded
+    CHECK(l->projectSetting("pitchstep.pad") == "250" && l->projectSetting("odd key=1") == "a b\nc" && l->projectSetting("gone", "none") == "none");   // project settings round trip
     CHECK(sets.size() == 2 && sets.count("cho rus=1") == 1 && sets.at("cho rus=1").size() == 2 && sets.at("cho rus=1")[1].first == 9000 && sets.at("cho rus=1")[1].second == 12000);
   }
   fs::remove_all(dir);

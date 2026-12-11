@@ -1170,6 +1170,8 @@ int main() {
                       CHECK(app.stepPitchSelection(+1)); app.engine().transport().beginBlock();
                       CHECK(app.engine().transport().framesUntilLoopEnd() >= until0 + static_cast<std::int64_t>(0.5 * 44100) - 4410);
                       app.setPitchStepPadMs(99999); CHECK(app.pitchStepPadMs() == 2000); app.setPitchStepPadMs(0);
+                      app.setPitchStepWrap(true); app.loadStepSettings(); CHECK(app.pitchStepWrap());   // stored in the project, read back
+                      app.setPitchStepWrap(false); app.loadStepSettings(); CHECK(!app.pitchStepWrap());
                     }
                     app.setPitchStepLoop(false); app.engine().transport().clearLoop();
                   }

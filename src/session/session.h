@@ -4,6 +4,7 @@
 // fader, pan, mute, solo, send level and arming can change any time.
 #include <functional>
 #include <memory>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -213,6 +214,9 @@ class Session {
   // return false with a message to refuse. Returns true on success.
   // Named note selections of the Pitch Editor, kept on the clip (see Clip::noteSets). An empty span list removes the name. False for an unknown clip or an empty name.
   using NoteSpans = std::vector<std::pair<std::int64_t, std::int64_t>>;
+  // Small per-project settings of the app (key -> text), saved in the session file (e.g. how stepping through saved selections behaves).
+  void setProjectSetting(const std::string& key, const std::string& value) { if (value.empty()) projectSettings_.erase(key); else projectSettings_[key] = value; }
+  std::string projectSetting(const std::string& key, const std::string& fallback = {}) const { const auto it = projectSettings_.find(key); return it == projectSettings_.end() ? fallback : it->second; }
   bool setClipNoteSet(TrackId t, int clipId, const std::string& name, NoteSpans spans);
   std::map<std::string, NoteSpans> clipNoteSets(TrackId t, int clipId) const;
   // Each selection has a colour number, given when it is made (the lowest one no other selection of the clip uses) and kept until it is deleted: reordering,
@@ -277,6 +281,7 @@ class Session {
   std::vector<std::unique_ptr<Bus>> buses_;
   std::vector<std::unique_ptr<Vca>> vcas_;
   edit::MemoryLocations memory_;
+  std::map<std::string, std::string> projectSettings_;
   double tempo_ = 120.0;
   int beatsPerBar_ = 4;
   std::vector<std::pair<Graph::NodeId, Graph::NodeId>> edges_;  // everything we connected, so rewiring can undo it
