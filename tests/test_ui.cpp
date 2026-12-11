@@ -1163,6 +1163,14 @@ int main() {
                     CHECK(app.stepPitchSelection(+1) && app.engine().transport().looping());
                     app.engine().transport().beginBlock();
                     { const auto until = app.engine().transport().framesUntilLoopEnd(); CHECK(until > 0 && until < 100000000); }   // the loop end is the group's last note end
+                    {  // padding widens the loop by the lead-in and tail
+                      const auto until0 = app.engine().transport().framesUntilLoopEnd();
+                      app.setPitchStepPadMs(500); CHECK(app.pitchStepPadMs() == 500);
+                      app.engine().transport().clearLoop(); app.engine().transport().locate(0); app.engine().transport().beginBlock();
+                      CHECK(app.stepPitchSelection(+1)); app.engine().transport().beginBlock();
+                      CHECK(app.engine().transport().framesUntilLoopEnd() >= until0 + static_cast<std::int64_t>(0.5 * 44100) - 4410);
+                      app.setPitchStepPadMs(99999); CHECK(app.pitchStepPadMs() == 2000); app.setPitchStepPadMs(0);
+                    }
                     app.setPitchStepLoop(false); app.engine().transport().clearLoop();
                   }
                 }

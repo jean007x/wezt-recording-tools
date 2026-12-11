@@ -65,3 +65,6 @@ Alt+Right and Alt+Left (Edit menu: "Next Pitch Selection", "Previous Pitch Selec
 
 ### Wrap around and loop while stepping
 Two view settings in the Edit menu (not saved with the project): "Selection step wraps around" makes Alt+Right at the last group go to the first (and Alt+Left at the first go to the last); "Selection step sets the loop" also sets the loop-playback region to the whole group (first note start to last note end) each step. Both are off by default. Only the logic is tested, not a real keyboard, loop playback or screen.
+
+### Loop padding
+Edit menu → "Selection loop padding" (None, 100, 250, 500, 1000 ms; default None, not saved with the project) widens the loop that "Selection step sets the loop" makes: that much lead-in before the group's first note and tail after its last, so the notes are heard in context. The lead-in stops at the start of the timeline. Logic tested only; not heard on real playback.

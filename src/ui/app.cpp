@@ -1178,7 +1178,14 @@ void App::drawMenu() {
     item(Command::ZoomIn); item(Command::ZoomOut); item(Command::ZoomSession); item(Command::ZoomSelection); ImGui::Separator();
     item(Command::OpenSampler); item(Command::OpenImmersivePanner); item(Command::NextPitchSelection); item(Command::PreviousPitchSelection);
     if (ImGui::MenuItem("Selection step wraps around", nullptr, pitchStepWrap_)) pitchStepWrap_ = !pitchStepWrap_;
-    if (ImGui::MenuItem("Selection step sets the loop", nullptr, pitchStepLoop_)) pitchStepLoop_ = !pitchStepLoop_; item(Command::ShowMemoryLocations);
+    if (ImGui::MenuItem("Selection step sets the loop", nullptr, pitchStepLoop_)) pitchStepLoop_ = !pitchStepLoop_;
+    if (ImGui::BeginMenu("Selection loop padding")) {
+      for (const int ms : {0, 100, 250, 500, 1000}) {
+        const std::string l = ms == 0 ? "None" : std::to_string(ms) + " ms";
+        if (ImGui::MenuItem(l.c_str(), nullptr, pitchStepPadMs_ == ms)) pitchStepPadMs_ = ms;
+      }
+      ImGui::EndMenu();
+    } item(Command::ShowMemoryLocations);
     if (ImGui::MenuItem("Piano Roll", nullptr, showPianoRoll_)) showPianoRoll_ = !showPianoRoll_;
     if (ImGui::MenuItem("Score", nullptr, showScore_)) showScore_ = !showScore_;
     if (ImGui::MenuItem("Clips and Playlists", nullptr, showClips_)) showClips_ = !showClips_;

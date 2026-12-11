@@ -426,7 +426,10 @@ bool App::stepPitchSelection(int dir) {
   if (!pick && !hits.empty() && pitchStepWrap_) pick = dir > 0 ? &hits.front() : &hits.back();   // wrap around to the other end
   if (!pick) { setStatus(hits.empty() ? "This track has no saved selections" : dir > 0 ? "No later selection on this track" : "No earlier selection on this track"); return false; }
   selClip_ = pick->clip;
-  if (pitchStepLoop_) engine_->transport().setLoop(pick->at, pick->end);   // loop playback on the group's first note
+  if (pitchStepLoop_) {   // loop playback over the whole group, with the optional lead-in and tail so it is heard in context
+    const auto pad = static_cast<std::int64_t>(pitchStepPadMs_ * 0.001 * session_->sampleRate());
+    engine_->transport().setLoop(std::max<std::int64_t>(0, pick->at - pad), pick->end + pad);
+  }
   setStatus("Selection \"" + pick->name + "\"");
   return pitchFocusSelection(selTrack_, pick->clip, pick->name);
 }
