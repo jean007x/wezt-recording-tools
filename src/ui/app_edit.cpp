@@ -187,6 +187,18 @@ void App::drawTransport() {
   if (st::toolButton("##zb", st::TIcon::Bars, false, blue, ImVec2(26, 22))) trackLevel_ = (trackLevel_ + 1) % 3;
   if (ImGui::IsItemHovered()) ImGui::SetTooltip("Track height: click to cycle small, medium, large");
   ImGui::EndGroup();
+  // ---- step through the selected track's saved Pitch Editor selections (shown only when it has some)
+  if (selTrack_ >= 0 && trackPitchSelectionCount(selTrack_) > 0) {
+    ImGui::SameLine(0, 14);
+    ImGui::BeginGroup();
+    caption("SELECTIONS");
+    if (st::chip("prev", false, blue, ImVec2(34, 22))) execute(Command::PreviousPitchSelection);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Previous saved Pitch Editor selection of this track (Alt+Left)");
+    ImGui::SameLine(0, 2);
+    if (st::chip("next", false, blue, ImVec2(34, 22))) execute(Command::NextPitchSelection);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Next saved Pitch Editor selection of this track (Alt+Right)");
+    ImGui::EndGroup();
+  }
   // ---- tools
   ImGui::SameLine(0, 14);
   ImGui::BeginGroup();
