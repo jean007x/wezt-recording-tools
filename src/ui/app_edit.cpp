@@ -197,6 +197,12 @@ void App::drawTransport() {
     ImGui::SameLine(0, 2);
     if (st::chip("next", false, blue, ImVec2(34, 22))) execute(Command::NextPitchSelection);
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Next saved Pitch Editor selection of this track (Alt+Right)");
+    ImGui::SameLine(0, 6);
+    if (st::chip("wrap", pitchStepWrap_, blue, ImVec2(36, 22))) setPitchStepWrap(!pitchStepWrap_);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Wrap around: stepping past the last selection goes to the first (and back)");
+    ImGui::SameLine(0, 2);
+    if (st::chip("loop", pitchStepLoop_, blue, ImVec2(36, 22))) setPitchStepLoop(!pitchStepLoop_);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Loop: each step also sets the loop region to the selection's notes (padding: Edit menu)");
     ImGui::EndGroup();
   }
   // ---- tools
