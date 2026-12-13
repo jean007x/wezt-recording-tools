@@ -202,7 +202,20 @@ void App::drawTransport() {
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Wrap around: stepping past the last selection goes to the first (and back)");
     ImGui::SameLine(0, 2);
     if (st::chip("loop", pitchStepLoop_, blue, ImVec2(36, 22))) setPitchStepLoop(!pitchStepLoop_);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Loop: each step also sets the loop region to the selection's notes (padding: Edit menu)");
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Loop: each step also sets the loop region to the selection's notes");
+    ImGui::SameLine(0, 2);
+    {   // lead-in and tail around the looped group
+      const std::string pl = pitchStepPadMs_ == 0 ? "pad 0" : "pad " + std::to_string(pitchStepPadMs_);
+      ImGui::SetNextItemWidth(66);
+      if (ImGui::BeginCombo("##steppad", pl.c_str())) {
+        for (const int ms : {0, 100, 250, 500, 1000}) {
+          const std::string l = ms == 0 ? "None" : std::to_string(ms) + " ms";
+          if (ImGui::Selectable(l.c_str(), pitchStepPadMs_ == ms)) setPitchStepPadMs(ms);
+        }
+        ImGui::EndCombo();
+      }
+      if (ImGui::IsItemHovered()) ImGui::SetTooltip("Padding: lead-in before and tail after the looped selection (ms)");
+    }
     ImGui::EndGroup();
   }
   // ---- tools
