@@ -57,6 +57,25 @@ int main() {
     CHECK(gb.tracks[0].clips[1].gainDb == 0 && gb.tracks[0].clips[1].fadeIn == 0);
     EditTimeline g2; g2.rate = 24000; CHECK(fromOtio(text, g2, nullptr, nullptr));   // read at another session rate: fades convert
     CHECK(g2.tracks[0].clips[0].fadeIn == 240 && g2.tracks[0].clips[0].fadeOut == 4800);
+    {   // saved Pitch Editor selections travel in the clip metadata, in order, with colour and hidden flag; other tools ignore them
+      EditTimeline st; st.rate = 48000; EditTrack stt; stt.name = "Vox";
+      EditClip sc = clip("sc", "/m/s.wav", 0, 0, 96000);
+      EditSelection a1; a1.name = "chorus \"big\""; a1.color = 3; a1.spans = {{4800, 9600}, {48000, 52800}};
+      EditSelection a2; a2.name = "verse"; a2.color = 0; a2.hidden = true; a2.spans = {{100, 200}};
+      sc.selections = {a1, a2}; stt.clips = {sc, clip("none", "/m/n.wav", 96000, 0, 100)}; st.tracks = {stt};
+      const std::string sj = toOtio(st);
+      EditTimeline sb; sb.rate = 48000; CHECK(fromOtio(sj, sb, nullptr, nullptr));
+      const auto& rc = sb.tracks[0].clips[0];
+      CHECK(rc.selections.size() == 2 && rc.selections[0].name == "chorus \"big\"" && rc.selections[0].color == 3 && !rc.selections[0].hidden);
+      CHECK(rc.selections[0].spans.size() == 2 && rc.selections[0].spans[1].first == 48000 && rc.selections[0].spans[1].second == 52800);
+      CHECK(rc.selections[1].name == "verse" && rc.selections[1].hidden && rc.selections[1].color == 0);
+      CHECK(sb.tracks[0].clips[1].selections.empty());
+      EditTimeline s2; s2.rate = 24000; CHECK(fromOtio(sj, s2, nullptr, nullptr));   // another session rate: spans convert
+      CHECK(s2.tracks[0].clips[0].selections[0].spans[0].first == 2400 && s2.tracks[0].clips[0].selections[0].spans[0].second == 4800);
+      std::string bad = sj; const auto pos = bad.find("\"spans\""); CHECK(pos != std::string::npos);   // broken spans are dropped, not fatal
+      bad.replace(pos, 7, "\"spanx\""); EditTimeline sbad; sbad.rate = 48000; CHECK(fromOtio(bad, sbad, nullptr, nullptr));
+      CHECK(sbad.tracks[0].clips[0].selections.size() <= 1);
+    }
     std::string wild = text; const auto at = wild.find("\"gain_db\":-3.5"); CHECK(at != std::string::npos);
     wild.replace(at, 14, "\"gain_db\":900"); EditTimeline gw; gw.rate = 48000; CHECK(fromOtio(wild, gw, nullptr, nullptr) && gw.tracks[0].clips[0].gainDb == 24.0);
   }

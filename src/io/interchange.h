@@ -8,9 +8,18 @@
 // metadata, which only this program uses; EDL has no place for them. What does not travel: plug-ins, automation, mixer settings. Nothing here is AAF or OMF, which are closed Avid/Microsoft containers.
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace wezt::io {
+
+// A saved Pitch Editor selection: a named set of note time spans in frames of the clip's media file (at the timeline's rate), with its colour number and whether its bar is hidden.
+struct EditSelection {
+  std::string name;
+  int color = -1;
+  bool hidden = false;
+  std::vector<std::pair<std::int64_t, std::int64_t>> spans;
+};
 
 struct EditClip {
   std::string name, file;            // file: path of the media (may be empty)
@@ -20,6 +29,7 @@ struct EditClip {
   std::int64_t mediaLength = 0;      // frames in the whole media file when known, else 0
   double gainDb = 0;                 // clip gain and fades: OTIO only, kept in the clip's metadata ("wezt"); other tools ignore it, this program reads it back
   std::int64_t fadeIn = 0, fadeOut = 0;   // frames at the timeline's rate
+  std::vector<EditSelection> selections;  // saved Pitch Editor selections, in their order: OTIO only (clip metadata "wezt"); this program reads them back
 };
 struct EditTrack { std::string name; std::vector<EditClip> clips; };
 struct EditTimeline {

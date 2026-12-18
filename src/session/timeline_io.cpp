@@ -16,6 +16,16 @@ io::EditTrack editTrackOf(Session& s, TrackId id) {
     e.name = c.name.empty() ? fs::path(c.file).stem().string() : c.name;
     e.file = c.file; e.start = c.start; e.offset = c.offset; e.length = c.length;
     e.gainDb = c.gainDb; e.fadeIn = c.fadeIn; e.fadeOut = c.fadeOut;
+    for (const auto& nm : c.noteSetOrder) {   // saved Pitch Editor selections travel in the clip metadata
+      const auto it = c.noteSets.find(nm);
+      if (it == c.noteSets.end() || it->second.empty()) continue;
+      io::EditSelection sel;
+      sel.name = nm; sel.spans.assign(it->second.begin(), it->second.end());
+      const auto col = c.noteSetColor.find(nm);
+      sel.color = col == c.noteSetColor.end() ? -1 : col->second;
+      sel.hidden = c.noteSetHidden.count(nm) > 0;
+      e.selections.push_back(std::move(sel));
+    }
     e.mediaLength = c.audio ? static_cast<std::int64_t>(c.audio->frames) : 0;
     et.clips.push_back(std::move(e));
   }
@@ -38,6 +48,17 @@ std::string resolveMedia(const std::vector<std::string>& dirs, const std::string
   }
   return {};
 }
+
+namespace {
+// Puts the saved selections of an imported clip back, in order, with their colours and hidden flags.
+void applySelections(Session& s, TrackId t, int clipId, const io::EditClip& ec) {
+  for (const auto& sel : ec.selections) {
+    if (!s.setClipNoteSet(t, clipId, sel.name, Session::NoteSpans(sel.spans.begin(), sel.spans.end()))) continue;
+    if (sel.color >= 0) s.setClipNoteSetColor(t, clipId, sel.name, sel.color);
+    if (sel.hidden) s.setClipNoteSetHidden(t, clipId, sel.name, true);
+  }
+}
+}  // namespace
 
 PlaceResult placeTimeline(Session& s, const io::EditTimeline& tl, const std::vector<std::string>& searchDirs) {
   PlaceResult r;
@@ -64,11 +85,13 @@ PlaceResult placeTimeline(Session& s, const io::EditTimeline& tl, const std::vec
           c.gainDb = static_cast<float>(ec.gainDb); c.fadeIn = std::min(ec.fadeIn, c.length / 2); c.fadeOut = std::min(ec.fadeOut, c.length / 2);
         }
         t->source->setPlaylist(std::move(list));
+        applySelections(s, id, cid, ec);
       } else {                                                  // file not found (or not a WAV): an offline clip keeps the place and the name
         Clip c;
         c.file = ec.file; c.name = ec.name; c.start = std::max<std::int64_t>(0, ec.start); c.offset = std::max<std::int64_t>(0, ec.offset); c.length = std::max<std::int64_t>(1, ec.length);
         c.muted = false; c.gainDb = static_cast<float>(ec.gainDb); c.fadeIn = std::min(ec.fadeIn, c.length / 2); c.fadeOut = std::min(ec.fadeOut, c.length / 2);
-        s.addClip(id, std::move(c));
+        const int ocid = s.addClip(id, std::move(c));
+        if (ocid >= 0) applySelections(s, id, ocid, ec);
         ++r.offline;
       }
       ++r.clips;

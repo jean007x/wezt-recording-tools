@@ -223,8 +223,10 @@ int main() {
       CHECK(!err && t.find("\"grp\"") != std::string::npos);
       call(s, "save_pitch_selection", "{\"track\":\"Melody\",\"name\":\"grp\",\"delete\":true}", &err); CHECK(!err);
     }
+    call(s, "save_pitch_selection", "{\"track\":\"Melody\",\"name\":\"xport\",\"notes\":[1,2]}", &err); CHECK(!err);   // travels in the OTIO clip metadata
     t = call(s, "export_timeline", "{\"format\":\"otio\",\"file\":\"out/s.otio\"}", &err); CHECK(!err);
     CHECK(fs::exists(fs::path(dir) / "out" / "s.otio"));
+    { std::ifstream f(fs::path(dir) / "out" / "s.otio"); const std::string j((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>()); CHECK(j.find("\"xport\"") != std::string::npos && j.find("\"selections\"") != std::string::npos); }
     t = call(s, "export_timeline", "{\"format\":\"edl\",\"file\":\"out/s.edl\",\"track\":\"Bass\",\"fps\":30}", &err); CHECK(!err);
     CHECK(fs::exists(fs::path(dir) / "out" / "s.edl"));
     call(s, "export_timeline", "{\"format\":\"edl\",\"file\":\"out/x.edl\"}", &err); CHECK(err);           // needs a track
@@ -234,6 +236,7 @@ int main() {
     const std::string before = call(s, "get_state", "{}");
     t = call(s, "import_timeline", "{\"format\":\"otio\",\"file\":\"out/s.otio\"}", &err); if (err) std::printf("import: %s\n", t.c_str()); CHECK(!err && t.find("Added") != std::string::npos);
     CHECK(call(s, "get_state", "{}").size() > before.size());
+    { const std::string ls = call(s, "list_pitch_selections", "{}"); const auto p1 = ls.find("\"xport\""); CHECK(p1 != std::string::npos && ls.find("\"xport\"", p1 + 1) != std::string::npos); }   // the imported clip got its selection back
     t = call(s, "import_timeline", "{\"format\":\"edl\",\"file\":\"out/s.edl\",\"fps\":30}", &err); CHECK(!err);
     call(s, "import_timeline", "{\"format\":\"otio\",\"file\":\"out/missing.otio\"}", &err); CHECK(err);
     call(s, "import_timeline", "{\"format\":\"otio\",\"file\":\"/etc/passwd\"}", &err); CHECK(err);

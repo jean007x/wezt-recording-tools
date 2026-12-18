@@ -139,12 +139,26 @@ std::string toOtio(const EditTimeline& tl) {
         ref.set("metadata", Value::object());
         clip.set("media_reference", ref);
         Value md = Value::object();
-        if (c.gainDb != 0 || c.fadeIn > 0 || c.fadeOut > 0) {
+        if (c.gainDb != 0 || c.fadeIn > 0 || c.fadeOut > 0 || !c.selections.empty()) {
           Value w = Value::object();
           w.set("gain_db", Value::number(c.gainDb));
           w.set("fade_in", Value::number(static_cast<double>(c.fadeIn)));
           w.set("fade_out", Value::number(static_cast<double>(c.fadeOut)));
           w.set("rate", Value::number(rate));
+          if (!c.selections.empty()) {
+            Value sels = Value::array();
+            for (const auto& sel : c.selections) {
+              Value o = Value::object();
+              o.set("name", Value::string(sel.name));
+              o.set("color", Value::number(sel.color));
+              o.set("hidden", Value::boolean(sel.hidden));
+              Value spans = Value::array();
+              for (const auto& sp : sel.spans) { Value pr = Value::array(); pr.push(Value::number(static_cast<double>(sp.first))); pr.push(Value::number(static_cast<double>(sp.second))); spans.push(pr); }
+              o.set("spans", spans);
+              sels.push(o);
+            }
+            w.set("selections", sels);
+          }
           md.set("wezt", w);
         }
         clip.set("metadata", md);
@@ -210,6 +224,24 @@ void readChildren(OtioCtx& cx, const Value& kids, EditTrack& out, double& at, in
         c.gainDb = std::isfinite(g) ? std::clamp(g, -96.0, 24.0) : 0.0;
         auto fr = [&](const char* key) { const double v = w->getNumber(key, 0); return std::isfinite(v) && v > 0 ? static_cast<std::int64_t>(std::llround(v * rate / r)) : std::int64_t{0}; };
         c.fadeIn = std::min(fr("fade_in"), c.length); c.fadeOut = std::min(fr("fade_out"), c.length);
+        if (const Value* sels = w->get("selections")) if (sels->isArray()) {   // saved Pitch Editor selections (frames of the media at the metadata's rate)
+          for (const Value& o : sels->items()) {
+            const Value* sp = o.get("spans");
+            if (!o.isObject() || o.getString("name").empty() || !sp || !sp->isArray()) continue;
+            EditSelection sel;
+            sel.name = o.getString("name");
+            const double col = o.getNumber("color", -1);
+            sel.color = std::isfinite(col) && col >= 0 && col < 1000000 ? static_cast<int>(col) : -1;
+            sel.hidden = o.getBool("hidden", false);
+            for (const Value& pr : sp->items()) {
+              if (!pr.isArray() || pr.items().size() < 2 || !pr.items()[0].isNumber() || !pr.items()[1].isNumber()) continue;
+              const double a = pr.items()[0].num(), b = pr.items()[1].num();
+              if (!std::isfinite(a) || !std::isfinite(b) || a < 0 || b <= a) continue;
+              sel.spans.emplace_back(static_cast<std::int64_t>(std::llround(a * rate / r)), static_cast<std::int64_t>(std::llround(b * rate / r)));
+            }
+            if (!sel.spans.empty()) c.selections.push_back(std::move(sel));
+          }
+        }
       }
       out.clips.push_back(std::move(c));
       at += dur;
