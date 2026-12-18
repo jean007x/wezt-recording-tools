@@ -32,6 +32,23 @@ static double pitchIn(const AudioBuffer& b, std::size_t a, std::size_t e) {
 }
 
 int main() {
+  {   // a sung syllable with a sibilant before it and a breathy onset: one note at the vowel's pitch, the hiss is left out and untouched by an edit
+    AudioBuffer sy(1, static_cast<std::size_t>(SR * 1.2));
+    unsigned rs = 12345u; auto rnd = [&] { rs = rs * 1664525u + 1013904223u; return static_cast<double>(rs >> 8) / 8388608.0 - 1.0; };
+    const std::size_t sib = static_cast<std::size_t>(SR * 0.15), vow0 = static_cast<std::size_t>(SR * 0.25), vowN = static_cast<std::size_t>(SR * 0.6);
+    double prevx = 0;
+    for (std::size_t i = 0; i < sib; ++i) { const double x = rnd(); sy.channel(0)[static_cast<std::size_t>(SR * 0.05) + i] = static_cast<float>(0.12 * (x - prevx) * std::sin(M_PI * static_cast<double>(i) / static_cast<double>(sib))); prevx = x; }
+    tone(sy, vow0, vowN, 261.63, 30.0);
+    for (std::size_t i = 0; i < static_cast<std::size_t>(SR * 0.06); ++i) sy.channel(0)[vow0 + i] += static_cast<float>(0.08 * rnd() * (1.0 - static_cast<double>(i) / (SR * 0.06)));   // breathy onset
+    auto sn = detectPitchNotes(sy, SR);
+    CHECK(sn.size() == 1 && std::fabs(sn[0].midi - 60.0) < 0.3 && sn[0].start >= static_cast<std::size_t>(SR * 0.2) && sn[0].start < static_cast<std::size_t>(SR * 0.35));
+    if (sn.size() == 1) {
+      sn[0].shift = 2.0;
+      const AudioBuffer o = applyPitchNotes(sy, SR, sn);
+      double dmax = 0; for (std::size_t i = 0; i < static_cast<std::size_t>(SR * 0.2); ++i) dmax = std::max(dmax, static_cast<double>(std::fabs(o.channel(0)[i] - sy.channel(0)[i])));
+      CHECK(dmax < 1e-4);   // the sibilant lies outside the note, so it comes out unchanged
+    }
+  }
   {   // a quick run (150 ms notes, steps of 2 and 1 semitones, vibrato) stays eight notes; a 250 ms slide into a note does not leave a stray piece
     const double steps[] = {0, 2, 4, 2, 5, 3, 0, 2};
     const std::size_t n = static_cast<std::size_t>(SR * 0.15);
