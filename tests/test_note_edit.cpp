@@ -32,6 +32,24 @@ static double pitchIn(const AudioBuffer& b, std::size_t a, std::size_t e) {
 }
 
 int main() {
+  {   // a quick run (150 ms notes, steps of 2 and 1 semitones, vibrato) stays eight notes; a 250 ms slide into a note does not leave a stray piece
+    const double steps[] = {0, 2, 4, 2, 5, 3, 0, 2};
+    const std::size_t n = static_cast<std::size_t>(SR * 0.15);
+    AudioBuffer r(1, n * 8 + 4800);
+    for (int k = 0; k < 8; ++k) tone(r, k * n, n, 261.63 * std::pow(2.0, steps[k] / 12.0), 50.0);
+    CHECK(detectPitchNotes(r, SR).size() == 8);
+    AudioBuffer sl(1, static_cast<std::size_t>(SR * 1.6));
+    double ph = 0;
+    for (std::size_t i = 0; i < sl.frames; ++i) {
+      const double t = static_cast<double>(i) / SR;
+      const double midi = t < 0.6 ? 60.0 : (t < 0.85 ? 60.0 + 5.0 * (t - 0.6) / 0.25 : 65.0);   // hold C4, slide up 5 semitones in 250 ms, hold F4
+      ph += 2 * M_PI * 440.0 * std::pow(2.0, (midi - 69.0) / 12.0) / SR;
+      const double env = std::min({1.0, t * 40, (static_cast<double>(sl.frames - i) / SR) * 40});
+      sl.channel(0)[i] = static_cast<float>(0.25 * env * (std::sin(ph) + 0.5 * std::sin(2 * ph) + 0.3 * std::sin(3 * ph)));
+    }
+    const auto sn = detectPitchNotes(sl, SR);
+    CHECK(sn.size() == 2 && std::fabs(sn[0].midi - 60.0) < 0.3 && std::fabs(sn[1].midi - 65.0) < 0.3);
+  }
   {   // wide vibrato must not chop a held note, while a real one-semitone step under vibrato still splits
     AudioBuffer w(1, static_cast<std::size_t>(SR * 1.4));
     tone(w, static_cast<std::size_t>(SR * 0.1), static_cast<std::size_t>(SR * 1.2), 220.0, 80.0);

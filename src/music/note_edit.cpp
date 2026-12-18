@@ -62,12 +62,17 @@ std::vector<PitchNote> detectPitchNotes(const AudioBuffer& audio, double sr, dou
     const double centre = medianOf(cur);
     if (std::fabs(m - centre) > 0.7) {                                 // 70 cents
       if (++away >= 3) {                                               // a real new note: it began where this run of far frames began
-        // Wide vibrato (80 cents or more) swings past the 70-cent limit for a few frames in every cycle. A new note stays away: the
-        // median of the next 120 ms must still be far from the old centre, which a vibrato peak (that comes back) does not satisfy.
+        // Vibrato swings past the 70-cent limit for a few frames in every cycle, but it comes back through the old centre within about
+        // 90 ms. A new note does not: over the next 90 ms its pitch never gets near the old centre again.
         {
-          std::vector<double> ahead;
-          for (std::size_t j = i - 2; j < fr.size() && fr[j].at <= fr[i - 2].at + static_cast<std::size_t>(0.22 * sr); ++j) ahead.push_back(toMidi(fr[j].hz));
-          if (ahead.size() >= 5 && std::fabs(std::accumulate(ahead.begin(), ahead.end(), 0.0) / static_cast<double>(ahead.size()) - centre) <= 0.7) { away = 0; cur.push_back(m); last = fr[i].at; continue; }
+          double nearest = 1e9; std::size_t cnt = 0;
+          for (std::size_t j = i - 2; j < fr.size() && fr[j].at <= fr[i - 2].at + static_cast<std::size_t>(0.09 * sr); ++j, ++cnt) nearest = std::min(nearest, std::fabs(toMidi(fr[j].hz) - centre));
+          if (cnt >= 5 && nearest <= 0.35) { away = 0; cur.push_back(m); last = fr[i].at; continue; }
+          if (last - first >= static_cast<std::size_t>(0.09 * sr)) {   // an established note: the swing must also average out over about one vibrato cycle
+            std::vector<double> ahead;
+            for (std::size_t j = i - 2; j < fr.size() && fr[j].at <= fr[i - 2].at + static_cast<std::size_t>(0.22 * sr); ++j) ahead.push_back(toMidi(fr[j].hz));
+            if (ahead.size() >= 5 && std::fabs(std::accumulate(ahead.begin(), ahead.end(), 0.0) / static_cast<double>(ahead.size()) - centre) <= 0.7) { away = 0; cur.push_back(m); last = fr[i].at; continue; }
+          }
         }
         const std::size_t cut = fr[i - 2].at;
         close(cut);
@@ -80,6 +85,28 @@ std::vector<PitchNote> detectPitchNotes(const AudioBuffer& audio, double sr, dou
   }
   close(last + static_cast<std::size_t>(hop));
   (void)pending;
+  // A slow slide into a note passes through pitches in between and can be cut into short pieces. A piece that drifts (its last third is
+  // well away from its first third), lies between its two neighbours' pitches and touches the next note is part of the slide into it.
+  for (std::size_t i = 1; i + 1 < out.size();) {
+    PitchNote& f = out[i];
+    const PitchNote &a = out[i - 1], &b = out[i + 1];
+    const std::size_t dur = f.end - f.start;
+    const bool short_ = dur < static_cast<std::size_t>(0.3 * sr) && b.start <= f.end + static_cast<std::size_t>(hop * 3.5);
+    const double lo = std::min(a.midi, b.midi), hi = std::max(a.midi, b.midi);
+    bool slide = false;
+    if (short_ && f.midi > lo + 0.4 && f.midi < hi - 0.4) {
+      std::vector<double> head, tail;
+      for (const auto& x : fr) {
+        if (x.at < f.start || x.at >= f.end) continue;
+        if (x.at < f.start + dur / 3) head.push_back(toMidi(x.hz)); else if (x.at >= f.end - dur / 3) tail.push_back(toMidi(x.hz));
+      }
+      if (head.size() >= 2 && tail.size() >= 2) {
+        const double h = medianOf(head), t = medianOf(tail);   // a slide starts near the previous pitch or ends near the next one; a real in-between note does neither
+        slide = std::fabs(t - h) > 0.8 && (t - h) * (b.midi - a.midi) > 0 && (std::fabs(h - a.midi) < 1.5 || std::fabs(t - b.midi) < 1.5);
+      }
+    }
+    if (slide) { out[i + 1].start = out[i].start; out.erase(out.begin() + static_cast<long>(i)); } else ++i;
+  }
   // a note ends where the next begins when they touch
   for (std::size_t i = 0; i + 1 < out.size(); ++i) if (out[i].end > out[i + 1].start) out[i].end = out[i + 1].start;
   return out;
