@@ -1,6 +1,7 @@
 #include "music/note_edit.h"
 
 #include <algorithm>
+#include <numeric>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -61,6 +62,13 @@ std::vector<PitchNote> detectPitchNotes(const AudioBuffer& audio, double sr, dou
     const double centre = medianOf(cur);
     if (std::fabs(m - centre) > 0.7) {                                 // 70 cents
       if (++away >= 3) {                                               // a real new note: it began where this run of far frames began
+        // Wide vibrato (80 cents or more) swings past the 70-cent limit for a few frames in every cycle. A new note stays away: the
+        // median of the next 120 ms must still be far from the old centre, which a vibrato peak (that comes back) does not satisfy.
+        {
+          std::vector<double> ahead;
+          for (std::size_t j = i - 2; j < fr.size() && fr[j].at <= fr[i - 2].at + static_cast<std::size_t>(0.22 * sr); ++j) ahead.push_back(toMidi(fr[j].hz));
+          if (ahead.size() >= 5 && std::fabs(std::accumulate(ahead.begin(), ahead.end(), 0.0) / static_cast<double>(ahead.size()) - centre) <= 0.7) { away = 0; cur.push_back(m); last = fr[i].at; continue; }
+        }
         const std::size_t cut = fr[i - 2].at;
         close(cut);
         first = cut; last = fr[i].at;

@@ -32,6 +32,17 @@ static double pitchIn(const AudioBuffer& b, std::size_t a, std::size_t e) {
 }
 
 int main() {
+  {   // wide vibrato must not chop a held note, while a real one-semitone step under vibrato still splits
+    AudioBuffer w(1, static_cast<std::size_t>(SR * 1.4));
+    tone(w, static_cast<std::size_t>(SR * 0.1), static_cast<std::size_t>(SR * 1.2), 220.0, 80.0);
+    const auto held = detectPitchNotes(w, SR);
+    CHECK(held.size() == 1 && std::fabs(held[0].midi - 57.0) < 0.3);
+    AudioBuffer w2(1, static_cast<std::size_t>(SR * 2.0));
+    tone(w2, static_cast<std::size_t>(SR * 0.1), static_cast<std::size_t>(SR * 0.8), 220.0, 60.0);
+    tone(w2, static_cast<std::size_t>(SR * 0.95), static_cast<std::size_t>(SR * 0.8), 220.0 * std::pow(2.0, 1.0 / 12), 60.0);
+    const auto step = detectPitchNotes(w2, SR);
+    CHECK(step.size() == 2 && step[1].midi - step[0].midi > 0.8 && step[1].midi - step[0].midi < 1.2);
+  }
   AudioBuffer a(1, static_cast<std::size_t>(SR * 2.4));
   const std::size_t N = static_cast<std::size_t>(SR * 0.6);
   tone(a, static_cast<std::size_t>(SR * 0.1), N, 220.0);                       // A3

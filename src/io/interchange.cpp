@@ -331,6 +331,12 @@ std::string toEdl(const EditTrack& track, double rate, const EdlOptions& o) {
     out += line;
     out += "* FROM CLIP NAME: " + oneLine(c.name) + "\n";
     if (!c.file.empty()) out += "* SOURCE FILE: " + oneLine(c.file) + "\n";
+    for (const auto& sel : c.selections) {   // saved Pitch Editor selections as comments (name last, so it may hold anything but a line break)
+      std::string sp;
+      for (const auto& pr : sel.spans) sp += (sp.empty() ? "" : ",") + std::to_string(pr.first) + ":" + std::to_string(pr.second);
+      if (sp.empty()) continue;
+      out += "* WEZT SELECTION: color=" + std::to_string(sel.color) + " hidden=" + (sel.hidden ? "1" : "0") + " spans=" + sp + " name=" + oneLine(sel.name) + "\n";
+    }
     out += "\n";
   }
   return out;
@@ -362,6 +368,29 @@ bool fromEdl(const std::string& text, double rate, const EdlOptions& o, EditTrac
       auto starts = [&](const char* p) { return line.size() > std::strlen(p) && line.compare(1, std::strlen(p), p) == 0; };
       for (const char* key : {" FROM CLIP NAME:", " CLIP NAME:"}) if (starts(key)) { last->name = trim(line.substr(1 + std::strlen(key))); break; }
       if (starts(" SOURCE FILE:")) last->file = trim(line.substr(1 + std::strlen(" SOURCE FILE:")));
+      if (starts(" WEZT SELECTION:")) {
+        std::istringstream ss(trim(line.substr(1 + std::strlen(" WEZT SELECTION:"))));
+        std::string tok, name, spans;
+        int color = -1; bool hidden = false;
+        const std::string rest = ss.str();
+        const auto np = rest.find(" name=");
+        if (np != std::string::npos) name = trim(rest.substr(np + 6));
+        std::istringstream head(np == std::string::npos ? rest : rest.substr(0, np));
+        while (head >> tok) {
+          if (tok.rfind("color=", 0) == 0) color = static_cast<int>(std::strtol(tok.c_str() + 6, nullptr, 10));
+          else if (tok.rfind("hidden=", 0) == 0) hidden = tok.size() > 7 && tok[7] == '1';
+          else if (tok.rfind("spans=", 0) == 0) spans = tok.substr(6);
+        }
+        EditSelection sel; sel.name = name; sel.color = color >= 0 && color < 1000000 ? color : -1; sel.hidden = hidden;
+        std::istringstream ps(spans); std::string one;
+        while (std::getline(ps, one, ',')) {
+          const auto c = one.find(':');
+          if (c == std::string::npos) continue;
+          const long long a = std::strtoll(one.c_str(), nullptr, 10), b = std::strtoll(one.c_str() + c + 1, nullptr, 10);
+          if (a >= 0 && b > a) sel.spans.emplace_back(a, b);
+        }
+        if (!sel.name.empty() && !sel.spans.empty()) last->selections.push_back(std::move(sel));
+      }
       continue;
     }
     if (!std::isdigit(static_cast<unsigned char>(line[0]))) continue;   // other header lines

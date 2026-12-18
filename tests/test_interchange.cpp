@@ -136,6 +136,16 @@ int main() {
   EdlOptions o24; o24.fps = 24;
   EditTrack rs; CHECK(fromEdl(toEdl(small, 48000, o24), 48000, o24, rs, nullptr, nullptr));
   CHECK(rs.clips.size() == 1 && rs.clips[0].start == 0 && rs.clips[0].length == 48000);
+  {   // saved selections ride along as comment lines; other readers skip them
+    EditTrack et; et.name = "Vox"; EditClip c = clip("sc", "/m/s.wav", 0, 0, 96000);
+    EditSelection a1; a1.name = "chorus  big | 1"; a1.color = 5; a1.hidden = true; a1.spans = {{4800, 9600}, {48000, 52800}};
+    c.selections = {a1}; et.clips = {c};
+    const std::string e = toEdl(et, 48000, EdlOptions{});
+    CHECK(e.find("* WEZT SELECTION: color=5 hidden=1 spans=4800:9600,48000:52800 name=chorus  big | 1") != std::string::npos);
+    EditTrack back; CHECK(fromEdl(e, 48000, EdlOptions{}, back, nullptr, nullptr));
+    CHECK(back.clips.size() == 1 && back.clips[0].selections.size() == 1 && back.clips[0].selections[0].name == "chorus  big | 1" && back.clips[0].selections[0].color == 5 && back.clips[0].selections[0].hidden);
+    CHECK(back.clips[0].selections[0].spans.size() == 2 && back.clips[0].selections[0].spans[1].second == 52800);
+  }
   // Foreign EDL: dissolve, video event, drop frame refused, missing events
   const char* mixed = "TITLE: T\nFCM: NON-DROP FRAME\n\n001  A1 AA C        00:00:00:00 00:00:01:00 01:00:00:00 01:00:01:00\n002  A2 AA D    025 00:00:00:00 00:00:01:00 01:00:01:00 01:00:02:00\n003  A3 V  C        00:00:00:00 00:00:01:00 01:00:02:00 01:00:03:00\n004  A4 AA C        00:00:00:00 00:00:01:00 00:59:00:00 00:59:01:00\n005  A5 AA C        00:00:00:00 00:00:01;00 01:00:03:00 01:00:04:00\n006  A6 AA C        00:00:02:00 00:00:03:00 01:00:05:00 01:00:06:00\n* FROM CLIP NAME: sixth\n";
   warn.clear();
