@@ -64,7 +64,13 @@ std::vector<PitchNote> detectPitchNotes(const AudioBuffer& audio, double sr, dou
       if (++away >= 3) {                                               // a real new note: it began where this run of far frames began
         // Vibrato swings past the 70-cent limit for a few frames in every cycle, but it comes back through the old centre within about
         // 90 ms. A new note does not: over the next 90 ms its pitch never gets near the old centre again.
+        bool steady = false;   // a flat stretch of eight frames or more (within 10 cents) is a held pitch, not the crest of a vibrato swing
         {
+          std::size_t run = 0; const double m0 = toMidi(fr[i - 2].hz);
+          for (std::size_t j = i - 2; j < fr.size() && std::fabs(toMidi(fr[j].hz) - m0) <= 0.1 && fr[j].at - fr[i - 2].at < static_cast<std::size_t>(0.15 * sr); ++j) ++run;
+          steady = run >= 8;
+        }
+        if (!steady) {
           double nearest = 1e9; std::size_t cnt = 0;
           for (std::size_t j = i - 2; j < fr.size() && fr[j].at <= fr[i - 2].at + static_cast<std::size_t>(0.09 * sr); ++j, ++cnt) nearest = std::min(nearest, std::fabs(toMidi(fr[j].hz) - centre));
           if (cnt >= 5 && nearest <= 0.35) { away = 0; cur.push_back(m); last = fr[i].at; continue; }

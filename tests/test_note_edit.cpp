@@ -55,6 +55,12 @@ int main() {
     AudioBuffer r(1, n * 8 + 4800);
     for (int k = 0; k < 8; ++k) tone(r, k * n, n, 261.63 * std::pow(2.0, steps[k] / 12.0), 50.0);
     CHECK(detectPitchNotes(r, SR).size() == 8);
+    {   // 100 ms notes with no gap, steps of 1 to 2 semitones, going back to an earlier pitch: still eight
+      const std::size_t n1 = static_cast<std::size_t>(SR * 0.1);
+      AudioBuffer fast(1, n1 * 8 + 4800);
+      for (int k = 0; k < 8; ++k) tone(fast, k * n1, n1, 261.63 * std::pow(2.0, steps[k] / 12.0), 0.0);
+      CHECK(detectPitchNotes(fast, SR).size() == 8);
+    }
     AudioBuffer sl(1, static_cast<std::size_t>(SR * 1.6));
     double ph = 0;
     for (std::size_t i = 0; i < sl.frames; ++i) {
