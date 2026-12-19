@@ -32,6 +32,27 @@ static double pitchIn(const AudioBuffer& b, std::size_t a, std::size_t e) {
 }
 
 int main() {
+  {   // a voiced fricative (voice under a hiss) joins the note of the vowel after it, and bridges two vowels of the same pitch; a silent gap does not
+    unsigned rs = 777u; auto rnd = [&] { rs = rs * 1664525u + 1013904223u; return static_cast<double>(rs >> 8) / 8388608.0 - 1.0; };
+    auto zish = [&](AudioBuffer& b, std::size_t at, std::size_t n, double hz) {
+      double ph = 0, prevx = 0;
+      for (std::size_t i = 0; i < n; ++i) {
+        ph += 2 * M_PI * hz / SR; const double x = rnd(), y = x - prevx; prevx = x;
+        b.channel(0)[at + i] = static_cast<float>(0.1 * (std::sin(ph) + 0.4 * std::sin(2 * ph)) + 0.05 * y);
+      }
+    };
+    const std::size_t C = static_cast<std::size_t>(SR * 0.12), V = static_cast<std::size_t>(SR * 0.5), at0 = static_cast<std::size_t>(SR * 0.1);
+    AudioBuffer cv(1, static_cast<std::size_t>(SR * 1.0));
+    zish(cv, at0, C, 293.66); tone(cv, at0 + C, V, 293.66, 0.0);
+    const auto n1 = detectPitchNotes(cv, SR);
+    CHECK(n1.size() == 1 && n1[0].start < at0 + static_cast<std::size_t>(SR * 0.04) && std::fabs(n1[0].midi - 62.0) < 0.3);
+    AudioBuffer vcv(1, static_cast<std::size_t>(SR * 1.8));
+    tone(vcv, at0, V, 293.66, 0.0); zish(vcv, at0 + V, C, 293.66); tone(vcv, at0 + V + C, V, 293.66, 0.0);
+    CHECK(detectPitchNotes(vcv, SR).size() == 1);
+    AudioBuffer gap2(1, static_cast<std::size_t>(SR * 1.8));   // the same with real silence between: two notes
+    tone(gap2, at0, V, 293.66, 0.0); tone(gap2, at0 + V + C, V, 293.66, 0.0);
+    CHECK(detectPitchNotes(gap2, SR).size() == 2);
+  }
   {   // a sung syllable with a sibilant before it and a breathy onset: one note at the vowel's pitch, the hiss is left out and untouched by an edit
     AudioBuffer sy(1, static_cast<std::size_t>(SR * 1.2));
     unsigned rs = 12345u; auto rnd = [&] { rs = rs * 1664525u + 1013904223u; return static_cast<double>(rs >> 8) / 8388608.0 - 1.0; };

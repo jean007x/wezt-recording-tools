@@ -20,6 +20,21 @@ double medianOf(std::vector<double> v) {
   return v[v.size() / 2];
 }
 
+// Is there a voice at about `hz` around sample `at`? Normalised correlation of the low-passed signal one period apart (a quiet voiced hiss such as z or v
+// keeps this high where the pitch tracker gives up, and a plain hiss, breath or plosive does not).
+bool voicedNear(const std::vector<float>& x, double sr, std::size_t at, double hz) {
+  const std::size_t W = 1024, T0 = static_cast<std::size_t>(sr / hz + 0.5);
+  if (T0 < 8 || at < W / 2 + 4 || at + W / 2 + T0 + 4 >= x.size()) return false;
+  const std::size_t a = at - W / 2;
+  double best = 0;
+  for (std::size_t T = T0 - 2; T <= T0 + 2; ++T) {
+    double xy = 0, xx = 0, yy = 0;
+    for (std::size_t j = 0; j < W; ++j) { const double u = x[a + j], v = x[a + j + T]; xy += u * v; xx += u * u; yy += v * v; }
+    if (xx > 1e-9 && yy > 1e-9) best = std::max(best, xy / std::sqrt(xx * yy));
+  }
+  return best > 0.6;
+}
+
 struct Frame { std::size_t at; double hz; };   // voiced pitch frames, positions in samples
 
 std::vector<Frame> voicedFrames(const AudioBuffer& a, double sr, double& hopSamples) {
@@ -112,6 +127,40 @@ std::vector<PitchNote> detectPitchNotes(const AudioBuffer& audio, double sr, dou
       }
     }
     if (slide) { out[i + 1].start = out[i].start; out.erase(out.begin() + static_cast<long>(i)); } else ++i;
+  }
+  // A voiced consonant (z, v, m with a hiss over it) keeps the pitch of the vowel but the tracker loses it under the hiss. Where the pitch matches on both sides
+  // of a gap, or just before / after a note, a stretch that still shows the voice at that pitch belongs to the note.
+  if (!out.empty()) {
+    std::vector<float> lp(audio.frames, 0.f);   // mono, low-passed at about 1.2 kHz
+    {
+      const double al = 1.0 - std::exp(-2.0 * M_PI * 1200.0 / sr); double y = 0;
+      for (std::size_t i = 0; i < audio.frames; ++i) { double m = 0; for (std::size_t c = 0; c < audio.channels; ++c) m += audio.channel(c)[i]; y += al * (m / static_cast<double>(audio.channels) - y); lp[i] = static_cast<float>(y); }
+    }
+    const std::size_t step = std::max<std::size_t>(1, static_cast<std::size_t>(hop)), maxExt = static_cast<std::size_t>(0.25 * sr);
+    auto voicedRun = [&](std::size_t from, std::size_t to, double hz) {   // fraction of the stretch that is voiced at hz
+      std::size_t n = 0, v = 0;
+      for (std::size_t p = from; p < to; p += step, ++n) if (voicedNear(lp, sr, p, hz)) ++v;
+      return n ? static_cast<double>(v) / static_cast<double>(n) : 0.0;
+    };
+    for (std::size_t i = 0; i + 1 < out.size();) {   // across a gap
+      PitchNote &a = out[i], &b = out[i + 1];
+      const std::size_t gapLen = b.start > a.end ? b.start - a.end : 0;
+      if (gapLen >= step * 2 && gapLen <= maxExt && std::fabs(a.midi - b.midi) < 0.6 && voicedRun(a.end + step, b.start > step ? b.start - step : b.start, (a.hz + b.hz) * 0.5) >= 0.75) {
+        const double la = static_cast<double>(a.end - a.start), lb = static_cast<double>(b.end - b.start);
+        a.midi = (a.midi * la + b.midi * lb) / (la + lb); a.hz = 440.0 * std::pow(2.0, (a.midi - 69.0) / 12.0);
+        a.end = b.end; out.erase(out.begin() + static_cast<long>(i) + 1);
+      } else ++i;
+    }
+    for (std::size_t i = 0; i < out.size(); ++i) {   // just before and after a note
+      PitchNote& n = out[i];
+      const std::size_t floorAt = i == 0 ? 0 : out[i - 1].end, ceilAt = i + 1 < out.size() ? out[i + 1].start : audio.frames;
+      std::size_t s0 = n.start;
+      while (s0 > floorAt + step && n.start - s0 < maxExt && voicedNear(lp, sr, s0 - step, n.hz)) s0 -= step;
+      if (n.start - s0 >= step * 2) n.start = s0;
+      std::size_t e0 = n.end;
+      while (e0 + step < ceilAt && e0 - n.end < maxExt && voicedNear(lp, sr, e0 + step, n.hz)) e0 += step;
+      if (e0 - n.end >= step * 2) n.end = e0;
+    }
   }
   // a note ends where the next begins when they touch
   for (std::size_t i = 0; i + 1 < out.size(); ++i) if (out[i].end > out[i + 1].start) out[i].end = out[i + 1].start;
