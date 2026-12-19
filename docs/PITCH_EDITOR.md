@@ -95,3 +95,12 @@ A nasal (m/n, quiet low-passed voice) at the same pitch as the vowel is taken in
 
 #### Slides with vibrato (tried, not solved)
 I tried to join the short pieces that a 100–250 ms slide leaves, using the least-squares slope of the piece's pitch (a ramp toward the next note, in both halves of the piece, with vibrato swinging both ways instead). It did not fix the 250 ms slide with 50-cent vibrato (still 12 notes where 8 were played) and it made real notes that begin with a 40 ms slide merge into their neighbours (150 and 200 ms notes: 7 found of 8), so the change was dropped. The same cases remain wrong as before: 100 ms notes with a 40 ms slide (4–5 found of 8), a 200 ms note with a 120 ms slide (7), and a 250 ms slide with 50-cent vibrato (12). A better approach would need the slide's start and end taken from the amplitude and spectrum, not the pitch track alone; untested.
+
+## A 30-second synthetic song (end-to-end check)
+
+A scratch harness built a 30 s multi-phrase vocal (about 30 sung notes with vibrato, slides, sibilants, breathy onsets and voiced consonants), then ran detect, snap to C major, apply, re-detect and a CSV round trip.
+
+- **Found and fixed: edited notes came out sharp.** The PSOLA marks stored the pitch period as a whole number of samples, so a shifted high note drifted up to about 19 cents sharp. Marks now keep the exact period. After the fix the snapped song sits on the scale notes within 0.9 cents on average (largest 2.7). A regression test edits 587–880 Hz notes up two semitones and checks the result within 6 cents.
+- Render time for 30 s was about 0.8 s. Length, peak level and all samples outside edited notes were unchanged; the CSV round trip kept every note.
+- **Not solved (limits):** two sung notes of the same or nearly the same pitch with only a very short dip in loudness between them can be detected as one note (seen with 2 of 5 random songs). A loudness-dip split fixed one of those but cut sung notes in two in other songs, so it was dropped. Fix by hand with Split.
+- Tested only on synthetic voices.

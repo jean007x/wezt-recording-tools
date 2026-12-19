@@ -7,7 +7,7 @@
 
 namespace wezt::music {
 namespace {
-struct Mark { std::size_t pos; std::size_t period; bool voiced; };
+struct Mark { std::size_t pos; std::size_t period; double exact; bool voiced; };   // exact: the period in samples with its fraction (the whole-sample period alone puts a high note up to 20 cents sharp)
 
 std::vector<Mark> findMarks(const std::vector<float>& x, double sr) {
   AudioBuffer b(1, x.size());
@@ -25,7 +25,8 @@ std::vector<Mark> findMarks(const std::vector<float>& x, double sr) {
   while (pos < x.size()) {
     const double hz = hzAt(static_cast<double>(pos) / sr);
     const bool voiced = hz > 0;
-    const std::size_t period = voiced ? static_cast<std::size_t>(sr / hz) : unvoicedPeriod;
+    const double exact = voiced ? sr / hz : static_cast<double>(unvoicedPeriod);
+    const std::size_t period = static_cast<std::size_t>(exact);
     std::size_t at = pos;
     if (voiced) {   // snap to the highest peak near the predicted position
       const std::size_t lo = pos > period / 4 ? pos - period / 4 : 0, hi = std::min(x.size() - 1, pos + period / 4);
@@ -33,7 +34,7 @@ std::vector<Mark> findMarks(const std::vector<float>& x, double sr) {
       for (std::size_t i = lo; i <= hi; ++i) if (x[i] > best) { best = x[i]; at = i; }
       if (!m.empty() && at <= m.back().pos) at = m.back().pos + 1;
     }
-    m.push_back({at, period, voiced});
+    m.push_back({at, period, exact, voiced});
     pos = at + period;
   }
   return m;
@@ -67,7 +68,7 @@ std::vector<float> psolaVarying(const std::vector<float>& x, double sr, const st
       norm[static_cast<std::size_t>(dst)] += w;
     }
     const double pitchRatio = mk.voiced ? std::clamp(ratioAt(mk.pos), 0.25, 4.0) : 1.0;
-    s += static_cast<double>(mk.period) / pitchRatio;
+    s += mk.exact / pitchRatio;
   }
   for (std::size_t i = 0; i < outLen; ++i) if (norm[i] > 0.2f) y[i] /= norm[i]; else y[i] = 0.f;
   return y;

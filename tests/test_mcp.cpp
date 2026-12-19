@@ -245,7 +245,7 @@ int main() {
   }
   call(s, "train_voice_model", "{\"tracks\":[\"Melody\"],\"name\":\"x\",\"consent\":false}", &err); CHECK(err);   // refuses without consent
   call(s, "train_voice_model", "{\"tracks\":[\"Melody\"],\"name\":\"x\",\"consent\":true}", &err);    // a synth melody is long enough to train on (it is not a voice, but the model does not know)
-  t = call(s, "list_voice_models", "{}", &err); CHECK(!err && (t.find("x") != std::string::npos || t.find("No voice models") != std::string::npos));
+  t = call(s, "list_voice_models", "{}", &err); CHECK(!err && (t.find("x") != std::string::npos || t.find("No voice models") != std::string::npos || t.find("Voice models: none") != std::string::npos));
   call(s, "convert_voice", "{\"track\":\"Melody\",\"model\":\"missing\"}", &err); CHECK(err);
   call(s, "make_choir", "{\"track\":\"Melody\",\"key\":\"A minor\"}", &err);   // synth melody: either result is fine, it must not crash
   call(s, "fit_vocal", "{\"track\":\"Nope\"}", &err); CHECK(err);

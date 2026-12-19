@@ -32,6 +32,19 @@ static double pitchIn(const AudioBuffer& b, std::size_t a, std::size_t e) {
 }
 
 int main() {
+  {   // an edited high note lands on the target pitch (periods are not whole samples; truncating them made it ~15 cents sharp)
+    for (double hz : {587.3, 698.5, 783.99, 880.0}) {
+      AudioBuffer hi(1, static_cast<std::size_t>(SR * 1.0));
+      tone(hi, static_cast<std::size_t>(SR * 0.1), static_cast<std::size_t>(SR * 0.8), hz, 0.0);
+      auto hn = detectPitchNotes(hi, SR);
+      CHECK(hn.size() == 1);
+      if (hn.size() != 1) continue;
+      hn[0].shift = 2.0;
+      const AudioBuffer o = applyPitchNotes(hi, SR, hn);
+      const double want = 69 + 12 * std::log2(hz / 440.0) + 2.0;
+      CHECK(std::fabs(pitchIn(o, static_cast<std::size_t>(SR * 0.3), static_cast<std::size_t>(SR * 0.7)) - want) < 0.06);   // within 6 cents
+    }
+  }
   {   // a voiced fricative (voice under a hiss) joins the note of the vowel after it, and bridges two vowels of the same pitch; a silent gap does not
     unsigned rs = 777u; auto rnd = [&] { rs = rs * 1664525u + 1013904223u; return static_cast<double>(rs >> 8) / 8388608.0 - 1.0; };
     auto zish = [&](AudioBuffer& b, std::size_t at, std::size_t n, double hz) {
