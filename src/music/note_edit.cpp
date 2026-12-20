@@ -128,6 +128,53 @@ std::vector<PitchNote> detectPitchNotes(const AudioBuffer& audio, double sr, dou
     }
     if (slide) { out[i + 1].start = out[i].start; out.erase(out.begin() + static_cast<long>(i)); } else ++i;
   }
+  // Two notes of the same or nearly the same pitch sung one after the other have a pitch track that never leaves the note. What separates them is a
+  // short, deep drop in loudness (the voice nearly stops for 10 ms or more). Inside a note, a stretch of at least two 5 ms blocks more than 20 dB below the
+  // loudest level within 80 ms on both sides splits it, if both halves stay at least 70 ms long. A shallower dip is ordinary phrasing or a consonant.
+  constexpr std::size_t reach = 16;
+  const std::size_t blk = static_cast<std::size_t>(0.005 * sr);
+  const std::size_t nb = blk ? audio.frames / blk : 0;
+  std::vector<double> env(nb, 0.0);
+  {
+    for (std::size_t j = 0; j < nb; ++j) {
+      double e = 0;
+      for (std::size_t i = j * blk; i < (j + 1) * blk; ++i) { double v = 0; for (std::size_t c = 0; c < audio.channels; ++c) v += audio.channel(c)[i]; v /= static_cast<double>(audio.channels); e += v * v; }
+      env[j] = std::sqrt(e / static_cast<double>(blk));
+    }
+    const std::size_t minHalf = static_cast<std::size_t>(0.07 * sr);
+    for (std::size_t k = 0; k < out.size(); ++k) {
+      const std::size_t j0 = out[k].start / blk + 1, j1 = std::min(nb, out[k].end / blk);
+      for (std::size_t j = j0; j + 1 < j1; ++j) {
+        if (j < reach || j + reach >= nb) continue;
+        double L = 0, R = 0;
+        for (std::size_t q = j - reach; q < j; ++q) L = std::max(L, env[q]);
+        for (std::size_t q = j + 1; q <= j + reach; ++q) R = std::max(R, env[q]);
+        const double lim = 0.1 * std::min(L, R);
+        if (env[j] >= lim || env[j + 1] >= lim) continue;
+        std::size_t a = j, e = j + 1;
+        while (a > j0 && env[a - 1] < lim) --a;
+        while (e + 1 < j1 && env[e + 1] < lim) ++e;
+        const std::size_t cut = ((a + e + 1) / 2) * blk;
+        if (cut < out[k].start + minHalf || cut + minHalf > out[k].end) { j = e; continue; }
+        std::vector<double> m1, m2;
+        for (const auto& x : fr) { if (x.at >= out[k].start && x.at < cut) m1.push_back(toMidi(x.hz)); else if (x.at >= cut && x.at < out[k].end) m2.push_back(toMidi(x.hz)); }
+        if (m1.size() < 3 || m2.size() < 3) { j = e; continue; }
+        PitchNote second = out[k];
+        out[k].end = a * blk; second.start = (e + 1) * blk;
+        out[k].midi = medianOf(m1); out[k].hz = 440.0 * std::pow(2.0, (out[k].midi - 69.0) / 12.0);
+        second.midi = medianOf(m2); second.hz = 440.0 * std::pow(2.0, (second.midi - 69.0) / 12.0);
+        out.insert(out.begin() + static_cast<long>(k) + 1, second);
+        {   // a short piece right before a note of nearly the same pitch is that note's slide-in, not a note of its own
+          PitchNote& sp = out[k + 1];
+          if (k + 2 < out.size() && sp.end - sp.start < static_cast<std::size_t>(0.12 * sr) && out[k + 2].start <= sp.end + static_cast<std::size_t>(hop * 3.5) && std::fabs(sp.midi - out[k + 2].midi) < 1.2) {
+            out[k + 2].start = sp.start;
+            out.erase(out.begin() + static_cast<long>(k) + 1);
+          }
+        }
+        break;
+      }
+    }
+  }
   // A voiced consonant (z, v, m with a hiss over it) keeps the pitch of the vowel but the tracker loses it under the hiss. Where the pitch matches on both sides
   // of a gap, or just before / after a note, a stretch that still shows the voice at that pitch belongs to the note.
   if (!out.empty()) {
@@ -145,7 +192,16 @@ std::vector<PitchNote> detectPitchNotes(const AudioBuffer& audio, double sr, dou
     for (std::size_t i = 0; i + 1 < out.size();) {   // across a gap
       PitchNote &a = out[i], &b = out[i + 1];
       const std::size_t gapLen = b.start > a.end ? b.start - a.end : 0;
-      if (gapLen >= step * 2 && gapLen <= maxExt && std::fabs(a.midi - b.midi) < 0.6 && voicedRun(a.end + step, b.start > step ? b.start - step : b.start, (a.hz + b.hz) * 0.5) >= 0.75) {
+      bool deep = false;   // a gap where the voice nearly stops is a break between two notes, not a consonant
+      if (blk && nb > 2 * reach) {
+        const std::size_t g0 = std::min(nb - 1, a.end / blk), g1 = std::min(nb - 1, b.start / blk);
+        double L = 0, R = 0, lo = 1e9;
+        for (std::size_t q = g0 > reach ? g0 - reach : 0; q < g0; ++q) L = std::max(L, env[q]);
+        for (std::size_t q = g1; q <= std::min(nb - 1, g1 + reach); ++q) R = std::max(R, env[q]);
+        for (std::size_t q = g0; q <= g1; ++q) lo = std::min(lo, env[q]);
+        deep = lo < 0.1 * std::min(L, R);
+      }
+      if (!deep && gapLen >= step * 2 && gapLen <= maxExt && std::fabs(a.midi - b.midi) < 0.6 && voicedRun(a.end + step, b.start > step ? b.start - step : b.start, (a.hz + b.hz) * 0.5) >= 0.75) {
         const double la = static_cast<double>(a.end - a.start), lb = static_cast<double>(b.end - b.start);
         a.midi = (a.midi * la + b.midi * lb) / (la + lb); a.hz = 440.0 * std::pow(2.0, (a.midi - 69.0) / 12.0);
         a.end = b.end; out.erase(out.begin() + static_cast<long>(i) + 1);

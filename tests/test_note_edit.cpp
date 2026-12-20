@@ -32,6 +32,20 @@ static double pitchIn(const AudioBuffer& b, std::size_t a, std::size_t e) {
 }
 
 int main() {
+  {   // two sung notes of nearly the same pitch with a short deep drop in loudness between them are two notes; the same without the drop is one note
+    auto two = [&](double gapMs, double hz2) {
+      AudioBuffer b(1, static_cast<std::size_t>(SR * 2.0));
+      const std::size_t n1 = static_cast<std::size_t>(SR * 0.6), g = static_cast<std::size_t>(SR * gapMs / 1000.0), a0 = static_cast<std::size_t>(SR * 0.2);
+      tone(b, a0, n1, 440.0, 0.0);
+      for (std::size_t i = 0; i < n1 && a0 + n1 + g + i < b.frames; ++i) b.channel(0)[a0 + n1 + g + i] = 0.f;
+      AudioBuffer t2(1, b.frames); tone(t2, 0, n1, hz2, 0.0);
+      for (std::size_t i = 0; i < n1 && a0 + n1 + g + i < b.frames; ++i) b.channel(0)[a0 + n1 + g + i] = t2.channel(0)[i];
+      return detectPitchNotes(b, SR);
+    };
+    // the tone's own 12 ms fade-out and fade-in leave a short deep gap; 440 Hz and 449 Hz are 35 cents apart
+    CHECK(two(12.0, 449.0).size() == 2);
+    CHECK(two(0.0, 449.0).size() == 1);   // joined with no drop in loudness between (tone envelopes aside, the pitch never leaves the note)
+  }
   {   // an edited high note lands on the target pitch (periods are not whole samples; truncating them made it ~15 cents sharp)
     for (double hz : {587.3, 698.5, 783.99, 880.0}) {
       AudioBuffer hi(1, static_cast<std::size_t>(SR * 1.0));
