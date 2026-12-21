@@ -106,3 +106,11 @@ A scratch harness built a 30 s multi-phrase vocal (about 30 sung notes with vibr
 - Over 7 random songs (about 210 sung notes), 6 now come out exactly right. Two limits remain: notes separated by under about 10 ms (the drop is too short to see), and a sung note that starts with a long slide can still be cut in two (seed 7).
 - The held-vibrato sweep (17 of 216 wrong), the fast-run sweep (5 of 28 wrong), the sung phrase and the voiced-consonant cases are unchanged by this.
 - Tested only on synthetic voices.
+
+## Slides, third pass (loudness as a second cue)
+
+- A short piece between two notes is joined to the next note as a slide when it drifts more than 0.8 semitones, as before. It now also joins when the drift is smaller (over 0.5 semitones) but steady: the pitch only moves one way across the piece, as in a glide, where vibrato turns back.
+- The steady case is refused when the loudness dips inside the piece or at its end (a dip of more than 6 dB below the level 20–40 ms away on both sides, not counting the fade-in of the piece itself). A dip means a new note begins there. Without this check the looser rule merged real notes in the fast-run sweep.
+- Seed 7 of the song check (a note that starts with a 100 ms glide after a short silence) is now one note. A regression test covers it.
+- The sweeps are otherwise unchanged: held vibrato 17 of 216 wrong; fast runs still 5 of 28 off (100/40/0 gives 4, 100/40/50 gives 5, 200/120/0 gives 7, 200/120/50 gives 6, 500/250/50 gives 12). In the 200/120/50 case the slide into the second note now joins it correctly, but the three notes after it (62, 64, 62) are still one note, so the count is 6 instead of 8. 
+- Not solved: the spectrum was not used. Loudness separated the cases the tests have; whether the spectrum adds anything on real voices is untested. Synthetic voices only.

@@ -106,6 +106,26 @@ std::vector<PitchNote> detectPitchNotes(const AudioBuffer& audio, double sr, dou
   }
   close(last + static_cast<std::size_t>(hop));
   (void)pending;
+  constexpr std::size_t reach = 16;
+  const std::size_t blk = static_cast<std::size_t>(0.005 * sr);   // loudness in 5 ms blocks
+  const std::size_t nb = blk ? audio.frames / blk : 0;
+  std::vector<double> env(nb, 0.0);
+  for (std::size_t j = 0; j < nb; ++j) {
+    double e = 0;
+    for (std::size_t i = j * blk; i < (j + 1) * blk; ++i) { double v = 0; for (std::size_t c = 0; c < audio.channels; ++c) v += audio.channel(c)[i]; v /= static_cast<double>(audio.channels); e += v * v; }
+    env[j] = std::sqrt(e / static_cast<double>(blk));
+  }
+  // How far the loudness falls at time `at` below the louder of the two sides (within 40 ms, not counting the 20 ms next to the point): 1 = no dip, 0 = silence.
+  auto dipRatio = [&](std::size_t at) {
+    if (!blk || nb < 12) return 1.0;
+    const std::size_t c = std::min(nb - 1, at / blk), w = 8;
+    double L = 0, R = 0, lo = 1e9;
+    for (std::size_t q = c > w ? c - w : 0; q + 4 <= c; ++q) L = std::max(L, env[q]);   // both sides measured away from the dip, so a fade-in or fade-out is not one
+    for (std::size_t q = c + 4; q <= std::min(nb - 1, c + w); ++q) R = std::max(R, env[q]);
+    for (std::size_t q = c > 3 ? c - 3 : 0; q <= std::min(nb - 1, c + 3); ++q) lo = std::min(lo, env[q]);
+    const double m = std::min(L, R);
+    return m > 1e-9 ? lo / m : 1.0;
+  };
   // A slow slide into a note passes through pitches in between and can be cut into short pieces. A piece that drifts (its last third is
   // well away from its first third), lies between its two neighbours' pitches and touches the next note is part of the slide into it.
   for (std::size_t i = 1; i + 1 < out.size();) {
@@ -123,7 +143,21 @@ std::vector<PitchNote> detectPitchNotes(const AudioBuffer& audio, double sr, dou
       }
       if (head.size() >= 2 && tail.size() >= 2) {
         const double h = medianOf(head), t = medianOf(tail);   // a slide starts near the previous pitch or ends near the next one; a real in-between note does neither
-        slide = std::fabs(t - h) > 0.8 && (t - h) * (b.midi - a.midi) > 0 && (std::fabs(h - a.midi) < 1.5 || std::fabs(t - b.midi) < 1.5);
+        // a clear drift, or a smaller one that is steady (the pitch only moves one way, as in a glide; vibrato turns back)
+        bool steadyWay = false;
+        if (std::fabs(t - h) > 0.5) {
+          std::vector<double> seq;
+          for (const auto& x : fr) if (x.at >= f.start && x.at < f.end) seq.push_back(toMidi(x.hz));
+          const double dir = (b.midi - a.midi) > 0 ? 1.0 : -1.0;
+          int ok = 0, bad = 0;
+          for (std::size_t q = 1; q < seq.size(); ++q) { const double d = (seq[q] - seq[q - 1]) * dir; if (d > 0.02) ++ok; else if (d < -0.1) ++bad; }
+          steadyWay = seq.size() >= 6 && bad == 0 && ok >= static_cast<int>(seq.size()) * 6 / 10;
+        }
+        if (steadyWay) {   // loudness dips inside the piece (after its own fade-in) or at its end: a new note begins there, not a slide
+          const std::size_t st = static_cast<std::size_t>(0.01 * sr);
+          for (std::size_t at = f.start + 3 * st; at <= f.end + 2 * st; at += st) if (dipRatio(at) < 0.5) { steadyWay = false; break; }
+        }
+        slide = (std::fabs(t - h) > 0.8 || steadyWay) && (t - h) * (b.midi - a.midi) > 0 && (std::fabs(h - a.midi) < 1.5 || std::fabs(t - b.midi) < 1.5);
       }
     }
     if (slide) { out[i + 1].start = out[i].start; out.erase(out.begin() + static_cast<long>(i)); } else ++i;
@@ -131,16 +165,7 @@ std::vector<PitchNote> detectPitchNotes(const AudioBuffer& audio, double sr, dou
   // Two notes of the same or nearly the same pitch sung one after the other have a pitch track that never leaves the note. What separates them is a
   // short, deep drop in loudness (the voice nearly stops for 10 ms or more). Inside a note, a stretch of at least two 5 ms blocks more than 20 dB below the
   // loudest level within 80 ms on both sides splits it, if both halves stay at least 70 ms long. A shallower dip is ordinary phrasing or a consonant.
-  constexpr std::size_t reach = 16;
-  const std::size_t blk = static_cast<std::size_t>(0.005 * sr);
-  const std::size_t nb = blk ? audio.frames / blk : 0;
-  std::vector<double> env(nb, 0.0);
   {
-    for (std::size_t j = 0; j < nb; ++j) {
-      double e = 0;
-      for (std::size_t i = j * blk; i < (j + 1) * blk; ++i) { double v = 0; for (std::size_t c = 0; c < audio.channels; ++c) v += audio.channel(c)[i]; v /= static_cast<double>(audio.channels); e += v * v; }
-      env[j] = std::sqrt(e / static_cast<double>(blk));
-    }
     const std::size_t minHalf = static_cast<std::size_t>(0.07 * sr);
     for (std::size_t k = 0; k < out.size(); ++k) {
       const std::size_t j0 = out[k].start / blk + 1, j1 = std::min(nb, out[k].end / blk);
