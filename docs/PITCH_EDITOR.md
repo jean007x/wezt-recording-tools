@@ -114,3 +114,9 @@ A scratch harness built a 30 s multi-phrase vocal (about 30 sung notes with vibr
 - Seed 7 of the song check (a note that starts with a 100 ms glide after a short silence) is now one note. A regression test covers it.
 - The sweeps are otherwise unchanged: held vibrato 17 of 216 wrong; fast runs still 5 of 28 off (100/40/0 gives 4, 100/40/50 gives 5, 200/120/0 gives 7, 200/120/50 gives 6, 500/250/50 gives 12). In the 200/120/50 case the slide into the second note now joins it correctly, but the three notes after it (62, 64, 62) are still one note, so the count is 6 instead of 8. 
 - Not solved: the spectrum was not used. Loudness separated the cases the tests have; whether the spectrum adds anything on real voices is untested. Synthetic voices only.
+
+## Short gaps and legato pairs (fourth pass)
+
+- The loudness-drop split now also fires on a drop that is narrower or shallower than before: any block more than 16 dB below the louder side (within 80 ms), where the stretch under 8 dB below lasts at least 10 ms. This catches notes only a few milliseconds apart and legato pairs whose only mark is a short dip (song seeds 3 and 14).
+- Over 35 random 30-second songs (about 1,100 sung notes) every sung note is now detected as exactly one note. Held vibrato (17 of 216 wrong) and fast runs (5 of 28 off) are unchanged.
+- Limit: two notes of different pitch with no drop in loudness at all (true legato with a pitch step under 0.7 semitones) still cannot be told from one note with a small pitch change. The waveform-shape cue was not needed on these songs and was not built. Synthetic voices only.

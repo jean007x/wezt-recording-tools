@@ -174,11 +174,12 @@ std::vector<PitchNote> detectPitchNotes(const AudioBuffer& audio, double sr, dou
         double L = 0, R = 0;
         for (std::size_t q = j - reach; q < j; ++q) L = std::max(L, env[q]);
         for (std::size_t q = j + 1; q <= j + reach; ++q) R = std::max(R, env[q]);
-        const double lim = 0.1 * std::min(L, R);
-        if (env[j] >= lim || env[j + 1] >= lim) continue;
-        std::size_t a = j, e = j + 1;
-        while (a > j0 && env[a - 1] < lim) --a;
-        while (e + 1 < j1 && env[e + 1] < lim) ++e;
+        const double m = std::min(L, R), lim = 0.15 * m, wide = 0.4 * m;
+        if (env[j] >= lim) continue;
+        std::size_t a = j, e = j;
+        while (a > j0 && env[a - 1] < wide) --a;
+        while (e + 1 < j1 && env[e + 1] < wide) ++e;
+        if (e - a + 1 < 2) continue;   // the drop lasts under 10 ms
         const std::size_t cut = ((a + e + 1) / 2) * blk;
         if (cut < out[k].start + minHalf || cut + minHalf > out[k].end) { j = e; continue; }
         std::vector<double> m1, m2;

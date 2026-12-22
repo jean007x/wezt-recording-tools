@@ -61,7 +61,7 @@ int main() {
     };
     // the tone's own 12 ms fade-out and fade-in leave a short deep gap; 440 Hz and 449 Hz are 35 cents apart
     CHECK(two(12.0, 449.0).size() == 2);
-    CHECK(two(0.0, 449.0).size() == 1);   // joined with no drop in loudness between (tone envelopes aside, the pitch never leaves the note)
+    CHECK(two(6.0, 449.0).size() == 2);   // a gap under 10 ms: the fades on either side still make a drop of more than 10 ms
   }
   {   // an edited high note lands on the target pitch (periods are not whole samples; truncating them made it ~15 cents sharp)
     for (double hz : {587.3, 698.5, 783.99, 880.0}) {
