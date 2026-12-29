@@ -120,3 +120,13 @@ A scratch harness built a 30 s multi-phrase vocal (about 30 sung notes with vibr
 - The loudness-drop split now also fires on a drop that is narrower or shallower than before: any block more than 16 dB below the louder side (within 80 ms), where the stretch under 8 dB below lasts at least 10 ms. This catches notes only a few milliseconds apart and legato pairs whose only mark is a short dip (song seeds 3 and 14).
 - Over 35 random 30-second songs (about 1,100 sung notes) every sung note is now detected as exactly one note. Held vibrato (17 of 216 wrong) and fast runs (5 of 28 off) are unchanged.
 - Limit: two notes of different pitch with no drop in loudness at all (true legato with a pitch step under 0.7 semitones) still cannot be told from one note with a small pitch change. The waveform-shape cue was not needed on these songs and was not built. Synthetic voices only.
+
+## Harder songs (fifth pass)
+
+The song harness has a hard mode: breathier singing, notes of 120–220 ms sung again at the same pitch after a 12–40 ms gap, and vibrato that changes in rate (4.3–7.3 Hz) and depth (up to ±1.2 semitones) within a note.
+
+- **Found and fixed: the last swing of a wide vibrato became its own note.** A piece of under 105 ms at the start or end of a note, within a semitone of that note and with no drop in loudness between them, is now taken as part of the note. This also took the held-vibrato sweep from 17 wrong to 0 of 216.
+- **Found and fixed: notes with only a modest dip between them were joined.** The step that joins notes across a voiced consonant now also refuses to join across a drop of more than 16 dB (it was 20 dB).
+- Over 45 normal and 45 hard random songs (about 3,300 sung notes) every sung note comes out as one note except one: seed 31 of the hard songs, where a note begins with a glide that follows the previous note's vibrato swing, and the first 96 ms are cut off as a note of their own.
+- Fast runs are unchanged (5 of 28 off). A looser dip threshold (13 dB) fixed 2 of those but cut held notes in two elsewhere, so it was not kept.
+- Synthetic voices only.

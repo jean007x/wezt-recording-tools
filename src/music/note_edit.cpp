@@ -162,6 +162,20 @@ std::vector<PitchNote> detectPitchNotes(const AudioBuffer& audio, double sr, dou
     }
     if (slide) { out[i + 1].start = out[i].start; out.erase(out.begin() + static_cast<long>(i)); } else ++i;
   }
+  // A short piece at the edge of a note, within a semitone of it and with no drop in loudness between them, is the end (or start) of that note's
+  // vibrato or glide, not a note of its own: a wide vibrato leaves its last swing outside the note's pitch range.
+  for (std::size_t i = 0; i < out.size();) {
+    const std::size_t dur = out[i].end - out[i].start;
+    bool merged = false;
+    if (dur < static_cast<std::size_t>(0.105 * sr)) {
+      const std::size_t touch = static_cast<std::size_t>(hop * 3.5);
+      const bool prevOk = i > 0 && out[i].start <= out[i - 1].end + touch && std::fabs(out[i].midi - out[i - 1].midi) < 1.0 && dipRatio((out[i].start + out[i - 1].end) / 2) >= 0.5;
+      const bool nextOk = i + 1 < out.size() && out[i + 1].start <= out[i].end + touch && std::fabs(out[i].midi - out[i + 1].midi) < 1.0 && dipRatio((out[i].end + out[i + 1].start) / 2) >= 0.5;
+      if (prevOk && (!nextOk || std::fabs(out[i].midi - out[i - 1].midi) <= std::fabs(out[i].midi - out[i + 1].midi))) { out[i - 1].end = out[i].end; merged = true; }
+      else if (nextOk) { out[i + 1].start = out[i].start; merged = true; }
+    }
+    if (merged) out.erase(out.begin() + static_cast<long>(i)); else ++i;
+  }
   // Two notes of the same or nearly the same pitch sung one after the other have a pitch track that never leaves the note. What separates them is a
   // short, deep drop in loudness (the voice nearly stops for 10 ms or more). Inside a note, a stretch of at least two 5 ms blocks more than 20 dB below the
   // loudest level within 80 ms on both sides splits it, if both halves stay at least 70 ms long. A shallower dip is ordinary phrasing or a consonant.
@@ -225,7 +239,7 @@ std::vector<PitchNote> detectPitchNotes(const AudioBuffer& audio, double sr, dou
         for (std::size_t q = g0 > reach ? g0 - reach : 0; q < g0; ++q) L = std::max(L, env[q]);
         for (std::size_t q = g1; q <= std::min(nb - 1, g1 + reach); ++q) R = std::max(R, env[q]);
         for (std::size_t q = g0; q <= g1; ++q) lo = std::min(lo, env[q]);
-        deep = lo < 0.1 * std::min(L, R);
+        deep = lo < 0.15 * std::min(L, R);
       }
       if (!deep && gapLen >= step * 2 && gapLen <= maxExt && std::fabs(a.midi - b.midi) < 0.6 && voicedRun(a.end + step, b.start > step ? b.start - step : b.start, (a.hz + b.hz) * 0.5) >= 0.75) {
         const double la = static_cast<double>(a.end - a.start), lb = static_cast<double>(b.end - b.start);

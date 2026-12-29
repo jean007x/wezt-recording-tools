@@ -32,6 +32,19 @@ static double pitchIn(const AudioBuffer& b, std::size_t a, std::size_t e) {
 }
 
 int main() {
+  {   // a wide vibrato (about a semitone each way) that ends in a trough: the last swing is part of the note, not a short note of its own
+    for (double phase : {0.0, 0.7, 1.4, 1.9, 2.5, 3.1, 3.8, 4.4, 5.2}) {
+      AudioBuffer b(1, static_cast<std::size_t>(SR * 1.6));
+      double ph = 0; const std::size_t n = static_cast<std::size_t>(SR * 0.9), a = static_cast<std::size_t>(SR * 0.3);
+      for (std::size_t i = 0; i < n; ++i) {
+        const double t = static_cast<double>(i) / SR, m = 72.0 + 1.05 * std::min(1.0, t / 0.2) * std::sin(2 * M_PI * 5.0 * t + phase);
+        ph += 2 * M_PI * 440.0 * std::pow(2.0, (m - 69.0) / 12.0) / SR;
+        const double env = std::min({1.0, t * 40, (0.9 - t) * 40});
+        b.channel(0)[a + i] = static_cast<float>(0.25 * env * (std::sin(ph) + 0.5 * std::sin(2 * ph) + 0.3 * std::sin(3 * ph)));
+      }
+      CHECK(detectPitchNotes(b, SR).size() == 1);
+    }
+  }
   {   // a note that starts with a steady 100 ms glide down from the previous note's pitch (after a short silence) is one note, not a note plus a fragment
     AudioBuffer b(1, static_cast<std::size_t>(SR * 2.0));
     auto put = [&](double t0, double dur, double fromMidi, double toMidi, double glideS) {
