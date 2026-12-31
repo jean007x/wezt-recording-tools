@@ -130,3 +130,13 @@ The song harness has a hard mode: breathier singing, notes of 120–220 ms sung 
 - Over 45 normal and 45 hard random songs (about 3,300 sung notes) every sung note comes out as one note except one: seed 31 of the hard songs, where a note begins with a glide that follows the previous note's vibrato swing, and the first 96 ms are cut off as a note of their own.
 - Fast runs are unchanged (5 of 28 off). A looser dip threshold (13 dB) fixed 2 of those but cut held notes in two elsewhere, so it was not kept.
 - Synthetic voices only.
+
+## Even harder songs (sixth pass)
+
+The song harness has a third mode: phrases at very different levels (down to 14 dB quieter), a swell inside each note, plosive bursts before some notes, room noise with 50 Hz hum, and a light reverb.
+
+- **Found and fixed: room noise hid the drop between two notes of the same pitch in quiet passages**, so they were joined. Dips are now measured above the noise floor (the quietest tenth of the clip, never counted as more than 28 dB below the loud parts).
+- **Found and fixed: the check that stops the voiced-consonant bridge from joining across a drop only looked inside the gap.** When a note ends just after the drop, the lowest point lies inside the note's edge; the check now includes 15 ms on each side.
+- Over 150 random songs of this kind (about 5,500 sung notes) 3 have a problem, down from 18: a sung note that begins with a very large fast glide (3.4 semitones in 70 ms) leaves a fragment; a pair 0.4 semitone apart with only a 10 dB dip is joined; and one quiet note is missed. Over 60 normal and 60 hard songs only the known hard seed 31 remains.
+- **Tracker limit found:** a very quiet phrase (14 dB below the others) with breathy noise at about the same level as the note is not tracked at all, so notes there are missed. That is not a detector fault; I did not change the pitch tracker. An attempt to fall back to a looser periodicity test for frames of fast wide vibrato made the fast-run sweep worse and was dropped.
+- Synthetic voices only.

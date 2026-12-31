@@ -115,6 +115,12 @@ std::vector<PitchNote> detectPitchNotes(const AudioBuffer& audio, double sr, dou
     for (std::size_t i = j * blk; i < (j + 1) * blk; ++i) { double v = 0; for (std::size_t c = 0; c < audio.channels; ++c) v += audio.channel(c)[i]; v /= static_cast<double>(audio.channels); e += v * v; }
     env[j] = std::sqrt(e / static_cast<double>(blk));
   }
+  if (nb > 20) {   // room noise fills the dips between notes in quiet passages: measure the loudness above the noise floor (the quietest tenth of the clip)
+    std::vector<double> sorted(env);
+    std::sort(sorted.begin(), sorted.end());
+    const double floorLevel = std::min(sorted[nb / 10], 0.04 * sorted[nb * 9 / 10]);   // never more than -28 dB below the loud parts
+    for (double& v : env) v = std::max(0.0, v - floorLevel);
+  }
   // How far the loudness falls at time `at` below the louder of the two sides (within 40 ms, not counting the 20 ms next to the point): 1 = no dip, 0 = silence.
   auto dipRatio = [&](std::size_t at) {
     if (!blk || nb < 12) return 1.0;
@@ -238,7 +244,7 @@ std::vector<PitchNote> detectPitchNotes(const AudioBuffer& audio, double sr, dou
         double L = 0, R = 0, lo = 1e9;
         for (std::size_t q = g0 > reach ? g0 - reach : 0; q < g0; ++q) L = std::max(L, env[q]);
         for (std::size_t q = g1; q <= std::min(nb - 1, g1 + reach); ++q) R = std::max(R, env[q]);
-        for (std::size_t q = g0; q <= g1; ++q) lo = std::min(lo, env[q]);
+        for (std::size_t q = g0 > 3 ? g0 - 3 : 0; q <= std::min(nb - 1, g1 + 3); ++q) lo = std::min(lo, env[q]);   // the dip can lie just inside either note
         deep = lo < 0.15 * std::min(L, R);
       }
       if (!deep && gapLen >= step * 2 && gapLen <= maxExt && std::fabs(a.midi - b.midi) < 0.6 && voicedRun(a.end + step, b.start > step ? b.start - step : b.start, (a.hz + b.hz) * 0.5) >= 0.75) {

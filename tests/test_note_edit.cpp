@@ -32,6 +32,19 @@ static double pitchIn(const AudioBuffer& b, std::size_t a, std::size_t e) {
 }
 
 int main() {
+  {   // quiet notes in room noise after a loud passage: the noise fills the drop between two notes of the same pitch, but it is still two notes (the noise floor is not counted as loudness)
+    auto quiet = [&](double gapMs) {
+      AudioBuffer b(1, static_cast<std::size_t>(SR * 4.0));
+      unsigned rs = 4242u; auto rnd = [&] { rs = rs * 1664525u + 1013904223u; return static_cast<double>(rs >> 8) / 8388608.0 - 1.0; };
+      const std::size_t n1 = static_cast<std::size_t>(SR * 0.6), g = static_cast<std::size_t>(SR * gapMs / 1000.0), a0 = static_cast<std::size_t>(SR * 2.4);
+      tone(b, static_cast<std::size_t>(SR * 0.4), static_cast<std::size_t>(SR * 1.2), 330.0, 0.0);   // loud
+      AudioBuffer t1(1, n1), t2(1, n1); tone(t1, 0, n1, 440.0, 0.0); tone(t2, 0, n1, 449.0, 0.0);
+      for (std::size_t i = 0; i < n1; ++i) { b.channel(0)[a0 + i] = 0.07f * t1.channel(0)[i]; b.channel(0)[a0 + n1 + g + i] = 0.07f * t2.channel(0)[i]; }
+      for (std::size_t i = 0; i < b.frames; ++i) b.channel(0)[i] += static_cast<float>(0.007 * rnd());
+      return detectPitchNotes(b, SR);
+    };
+    CHECK(quiet(8.0).size() == 3);   // the loud note and the two quiet ones
+  }
   {   // a wide vibrato (about a semitone each way) that ends in a trough: the last swing is part of the note, not a short note of its own
     for (double phase : {0.0, 0.7, 1.4, 1.9, 2.5, 3.1, 3.8, 4.4, 5.2}) {
       AudioBuffer b(1, static_cast<std::size_t>(SR * 1.6));
