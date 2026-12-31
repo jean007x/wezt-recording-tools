@@ -55,6 +55,32 @@ std::vector<PitchNote> detectPitchNotes(const AudioBuffer& audio, double sr, dou
   double hop = 0;
   const auto fr = voicedFrames(audio, sr, hop);
   if (fr.empty()) return out;
+  constexpr std::size_t reach = 16;
+  const std::size_t blk = static_cast<std::size_t>(0.005 * sr);   // loudness in 5 ms blocks
+  const std::size_t nb = blk ? audio.frames / blk : 0;
+  std::vector<double> env(nb, 0.0);
+  for (std::size_t j = 0; j < nb; ++j) {
+    double e = 0;
+    for (std::size_t i = j * blk; i < (j + 1) * blk; ++i) { double v = 0; for (std::size_t c = 0; c < audio.channels; ++c) v += audio.channel(c)[i]; v /= static_cast<double>(audio.channels); e += v * v; }
+    env[j] = std::sqrt(e / static_cast<double>(blk));
+  }
+  if (nb > 20) {   // room noise fills the dips between notes in quiet passages: measure the loudness above the noise floor (the quietest tenth of the clip)
+    std::vector<double> sorted(env);
+    std::sort(sorted.begin(), sorted.end());
+    const double floorLevel = std::min(sorted[nb / 10], 0.04 * sorted[nb * 9 / 10]);   // never more than -28 dB below the loud parts
+    for (double& v : env) v = std::max(0.0, v - floorLevel);
+  }
+  // How far the loudness falls at time `at` below the louder of the two sides (within 40 ms, not counting the 20 ms next to the point): 1 = no dip, 0 = silence.
+  auto dipRatio = [&](std::size_t at) {
+    if (!blk || nb < 12) return 1.0;
+    const std::size_t c = std::min(nb - 1, at / blk), w = 8;
+    double L = 0, R = 0, lo = 1e9;
+    for (std::size_t q = c > w ? c - w : 0; q + 4 <= c; ++q) L = std::max(L, env[q]);   // both sides measured away from the dip, so a fade-in or fade-out is not one
+    for (std::size_t q = c + 4; q <= std::min(nb - 1, c + w); ++q) R = std::max(R, env[q]);
+    for (std::size_t q = c > 3 ? c - 3 : 0; q <= std::min(nb - 1, c + 3); ++q) lo = std::min(lo, env[q]);
+    const double m = std::min(L, R);
+    return m > 1e-9 ? lo / m : 1.0;
+  };
   const std::size_t gap = static_cast<std::size_t>(hop * 3.5);       // silence this long ends a note
   const std::size_t minLen = static_cast<std::size_t>(minNoteMs * 0.001 * sr);
   std::vector<double> cur;                                             // pitch (midi) of the frames in the open note
@@ -85,7 +111,13 @@ std::vector<PitchNote> detectPitchNotes(const AudioBuffer& audio, double sr, dou
           for (std::size_t j = i - 2; j < fr.size() && std::fabs(toMidi(fr[j].hz) - m0) <= 0.1 && fr[j].at - fr[i - 2].at < static_cast<std::size_t>(0.15 * sr); ++j) ++run;
           steady = run >= 8;
         }
-        if (!steady) {
+        // A real note boundary also shows as a drop in loudness close by; a vibrato turning point never does.
+        bool dipHere = false;
+        for (long off = -30; off <= 30 && !dipHere; off += 5) {
+          const long at = static_cast<long>(fr[i - 2].at) + static_cast<long>(off * 0.001 * sr);
+          if (at > 0 && dipRatio(static_cast<std::size_t>(at)) < 0.4) dipHere = true;
+        }
+        if (!steady && !dipHere) {
           double nearest = 1e9; std::size_t cnt = 0;
           for (std::size_t j = i - 2; j < fr.size() && fr[j].at <= fr[i - 2].at + static_cast<std::size_t>(0.09 * sr); ++j, ++cnt) nearest = std::min(nearest, std::fabs(toMidi(fr[j].hz) - centre));
           if (cnt >= 5 && nearest <= 0.35) { away = 0; cur.push_back(m); last = fr[i].at; continue; }
@@ -106,32 +138,6 @@ std::vector<PitchNote> detectPitchNotes(const AudioBuffer& audio, double sr, dou
   }
   close(last + static_cast<std::size_t>(hop));
   (void)pending;
-  constexpr std::size_t reach = 16;
-  const std::size_t blk = static_cast<std::size_t>(0.005 * sr);   // loudness in 5 ms blocks
-  const std::size_t nb = blk ? audio.frames / blk : 0;
-  std::vector<double> env(nb, 0.0);
-  for (std::size_t j = 0; j < nb; ++j) {
-    double e = 0;
-    for (std::size_t i = j * blk; i < (j + 1) * blk; ++i) { double v = 0; for (std::size_t c = 0; c < audio.channels; ++c) v += audio.channel(c)[i]; v /= static_cast<double>(audio.channels); e += v * v; }
-    env[j] = std::sqrt(e / static_cast<double>(blk));
-  }
-  if (nb > 20) {   // room noise fills the dips between notes in quiet passages: measure the loudness above the noise floor (the quietest tenth of the clip)
-    std::vector<double> sorted(env);
-    std::sort(sorted.begin(), sorted.end());
-    const double floorLevel = std::min(sorted[nb / 10], 0.04 * sorted[nb * 9 / 10]);   // never more than -28 dB below the loud parts
-    for (double& v : env) v = std::max(0.0, v - floorLevel);
-  }
-  // How far the loudness falls at time `at` below the louder of the two sides (within 40 ms, not counting the 20 ms next to the point): 1 = no dip, 0 = silence.
-  auto dipRatio = [&](std::size_t at) {
-    if (!blk || nb < 12) return 1.0;
-    const std::size_t c = std::min(nb - 1, at / blk), w = 8;
-    double L = 0, R = 0, lo = 1e9;
-    for (std::size_t q = c > w ? c - w : 0; q + 4 <= c; ++q) L = std::max(L, env[q]);   // both sides measured away from the dip, so a fade-in or fade-out is not one
-    for (std::size_t q = c + 4; q <= std::min(nb - 1, c + w); ++q) R = std::max(R, env[q]);
-    for (std::size_t q = c > 3 ? c - 3 : 0; q <= std::min(nb - 1, c + 3); ++q) lo = std::min(lo, env[q]);
-    const double m = std::min(L, R);
-    return m > 1e-9 ? lo / m : 1.0;
-  };
   // A slow slide into a note passes through pitches in between and can be cut into short pieces. A piece that drifts (its last third is
   // well away from its first third), lies between its two neighbours' pitches and touches the next note is part of the slide into it.
   for (std::size_t i = 1; i + 1 < out.size();) {

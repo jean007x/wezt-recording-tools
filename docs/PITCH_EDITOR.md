@@ -140,3 +140,11 @@ The song harness has a third mode: phrases at very different levels (down to 14 
 - Over 150 random songs of this kind (about 5,500 sung notes) 3 have a problem, down from 18: a sung note that begins with a very large fast glide (3.4 semitones in 70 ms) leaves a fragment; a pair 0.4 semitone apart with only a 10 dB dip is joined; and one quiet note is missed. Over 60 normal and 60 hard songs only the known hard seed 31 remains.
 - **Tracker limit found:** a very quiet phrase (14 dB below the others) with breathy noise at about the same level as the note is not tracked at all, so notes there are missed. That is not a detector fault; I did not change the pitch tracker. An attempt to fall back to a looser periodicity test for frames of fast wide vibrato made the fast-run sweep worse and was dropped.
 - Synthetic voices only.
+
+## Fast slides, fourth pass (loudness at the cut)
+
+- **Cause of most fast-run failures:** in a quick legato run the glide into each note sweeps back through the pitch of earlier notes. The vibrato test ("the pitch comes back near the old centre within 90 ms, so this is a swing, not a new note") read that as a vibrato and refused the cut.
+- **Fix:** a cut is no longer refused as vibrato when the loudness dips within 30 ms of it (below 40% of the level on both sides, not counting the fade right at the point). A vibrato turning point has no dip; a change of note, even a legato one, usually does.
+- Fast runs: 5 of 28 off before, now 2 (200/120/0 gives 7, 500/250/50 gives 12). The 100/40 cases (4 and 5 of 8) are now 8 and 8, and 200/120/50 is 8. Held vibrato stays at 0 of 216 wrong; the sung phrase, the voiced-consonant cases and 90 song seeds (normal, hard, hardest) are unchanged. A regression test covers the 100 ms / 40 ms case.
+- **Still not solved:** 200/120/0 (the pitch is continuous across the boundary, so there is no step to see: a plateau followed by a ramp) and 500/250/50 (a 250 ms glide hidden by 50-cent vibrato: vibrato turns back, so the glide cannot be told from vibrato). A rule that splits at a shallower dip when the pitch steps across it did not fix the first and over-split the second, so it was dropped. Harmonic shape was not used.
+- Synthetic voices only.
