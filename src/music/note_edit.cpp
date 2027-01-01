@@ -201,11 +201,23 @@ std::vector<PitchNote> detectPitchNotes(const AudioBuffer& audio, double sr, dou
         for (std::size_t q = j - reach; q < j; ++q) L = std::max(L, env[q]);
         for (std::size_t q = j + 1; q <= j + reach; ++q) R = std::max(R, env[q]);
         const double m = std::min(L, R), lim = 0.15 * m, wide = 0.4 * m;
-        if (env[j] >= lim) continue;
         std::size_t a = j, e = j;
-        while (a > j0 && env[a - 1] < wide) --a;
-        while (e + 1 < j1 && env[e + 1] < wide) ++e;
-        if (e - a + 1 < 2) continue;   // the drop lasts under 10 ms
+        if (env[j] >= lim) {
+          // A shallower drop (to 40% of the level) at a local minimum counts when the pitch is flat on one side and moving on the other (a held pitch,
+          // then a glide into the next note). Vibrato is never flat, so it does not qualify.
+          if (!(env[j] < 0.4 * m && env[j] <= env[j - 1] && env[j] <= env[j + 1])) continue;
+          const std::size_t at = j * blk, w = static_cast<std::size_t>(0.08 * sr);
+          std::vector<double> before, after;
+          for (const auto& x : fr) { if (x.at + w >= at && x.at + 2 * blk < at && x.at >= out[k].start) before.push_back(toMidi(x.hz)); else if (x.at > at + 2 * blk && x.at < at + w && x.at < out[k].end) after.push_back(toMidi(x.hz)); }
+          if (before.size() < 3 || after.size() < 3) continue;
+          auto range = [](const std::vector<double>& v) { return *std::max_element(v.begin(), v.end()) - *std::min_element(v.begin(), v.end()); };
+          const double rb = range(before), ra = range(after);
+          if (!((rb < 0.15 && ra > 0.3 && ra < 5.0) || (ra < 0.15 && rb > 0.3 && rb < 5.0))) continue;   // a glide, not a tracking jump
+        } else {
+          while (a > j0 && env[a - 1] < wide) --a;
+          while (e + 1 < j1 && env[e + 1] < wide) ++e;
+          if (e - a + 1 < 2) continue;   // the drop lasts under 10 ms
+        }
         const std::size_t cut = ((a + e + 1) / 2) * blk;
         if (cut < out[k].start + minHalf || cut + minHalf > out[k].end) { j = e; continue; }
         std::vector<double> m1, m2;
@@ -218,7 +230,14 @@ std::vector<PitchNote> detectPitchNotes(const AudioBuffer& audio, double sr, dou
         out.insert(out.begin() + static_cast<long>(k) + 1, second);
         {   // a short piece right before a note of nearly the same pitch is that note's slide-in, not a note of its own
           PitchNote& sp = out[k + 1];
-          if (k + 2 < out.size() && sp.end - sp.start < static_cast<std::size_t>(0.12 * sr) && out[k + 2].start <= sp.end + static_cast<std::size_t>(hop * 3.5) && std::fabs(sp.midi - out[k + 2].midi) < 1.2) {
+          bool toward = false;   // or a piece up to 2.5 semitones away whose pitch is moving toward the next note
+          if (k + 2 < out.size() && std::fabs(sp.midi - out[k + 2].midi) < 2.5) {
+            std::vector<double> hd, tl;
+            const std::size_t third = (sp.end - sp.start) / 3;
+            for (const auto& x : fr) { if (x.at < sp.start || x.at >= sp.end) continue; if (x.at < sp.start + third) hd.push_back(toMidi(x.hz)); else if (x.at >= sp.end - third) tl.push_back(toMidi(x.hz)); }
+            if (hd.size() >= 2 && tl.size() >= 2) { const double mv = medianOf(tl) - medianOf(hd); toward = std::fabs(mv) > 0.3 && mv * (out[k + 2].midi - sp.midi) > 0; }
+          }
+          if (k + 2 < out.size() && sp.end - sp.start < static_cast<std::size_t>(0.12 * sr) && out[k + 2].start <= sp.end + static_cast<std::size_t>(hop * 3.5) && (std::fabs(sp.midi - out[k + 2].midi) < 1.2 || toward)) {
             out[k + 2].start = sp.start;
             out.erase(out.begin() + static_cast<long>(k) + 1);
           }

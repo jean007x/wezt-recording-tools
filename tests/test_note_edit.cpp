@@ -32,6 +32,19 @@ static double pitchIn(const AudioBuffer& b, std::size_t a, std::size_t e) {
 }
 
 int main() {
+  {   // legato notes whose glides take 60% of each 200 ms note: a held pitch, then a ramp into the next note, with a loudness dip between
+    const double steps[] = {0, 2, 4, 2, 5, 3, 0, 2};
+    const std::size_t n = static_cast<std::size_t>(0.2 * SR);
+    AudioBuffer b(1, n * 8 + 4800); double ph = 0, prev = 60;
+    for (int k = 0; k < 8; ++k) for (std::size_t i = 0; i < n; ++i) {
+      const double t = static_cast<double>(i) / SR, midi = 60 + steps[k], glide = t * 1000 < 120 ? (midi - prev) * (1 - t * 1000 / 120) : 0;
+      ph += 2 * M_PI * 440.0 * std::pow(2.0, (midi - glide - 69.0) / 12.0) / SR;
+      const double env = std::min({1.0, t * 100, static_cast<double>(n - i) / SR * 100});
+      b.channel(0)[static_cast<std::size_t>(k) * n + i] = static_cast<float>(0.25 * env * (std::sin(ph) + 0.5 * std::sin(2 * ph) + 0.3 * std::sin(3 * ph)));
+      if (i == n - 1) prev = midi;
+    }
+    CHECK(detectPitchNotes(b, SR).size() == 8);
+  }
   {   // quick legato notes with 40 ms glides between them: the pitch sweeps back through earlier notes' pitches, but each fade between notes marks a boundary
     const double steps[] = {0, 2, 4, 2, 5, 3, 0, 2};
     const std::size_t n = static_cast<std::size_t>(0.1 * SR);

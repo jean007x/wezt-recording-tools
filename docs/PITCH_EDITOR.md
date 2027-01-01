@@ -148,3 +148,11 @@ The song harness has a third mode: phrases at very different levels (down to 14 
 - Fast runs: 5 of 28 off before, now 2 (200/120/0 gives 7, 500/250/50 gives 12). The 100/40 cases (4 and 5 of 8) are now 8 and 8, and 200/120/50 is 8. Held vibrato stays at 0 of 216 wrong; the sung phrase, the voiced-consonant cases and 90 song seeds (normal, hard, hardest) are unchanged. A regression test covers the 100 ms / 40 ms case.
 - **Still not solved:** 200/120/0 (the pitch is continuous across the boundary, so there is no step to see: a plateau followed by a ramp) and 500/250/50 (a 250 ms glide hidden by 50-cent vibrato: vibrato turns back, so the glide cannot be told from vibrato). A rule that splits at a shallower dip when the pitch steps across it did not fix the first and over-split the second, so it was dropped. Harmonic shape was not used.
 - Synthetic voices only.
+
+## Plateau then ramp (fifth pass on slides)
+
+- **New cut rule:** a shallower loudness drop (to 40% of the level, at a local minimum) now also splits a note when the pitch is flat on one side (under 0.15 semitone over 80 ms) and moving on the other (0.3 to 5 semitones, a glide). That is a held note followed by a glide into the next one. Vibrato is never flat for 80 ms at this tolerance, and a range above 5 semitones is a tracking jump (octave error), not a glide; the first version without that limit cut a held 2-second note three times in the MCP test melody.
+- After such a split, a short piece (under 120 ms) whose pitch moves toward the next note and is up to 2.5 semitones from it is joined to that note as its slide-in.
+- Fast runs: 200/120/0 now gives 8; only 500/250/50 is still off (12). Held vibrato stays at 0 of 216 wrong; 42 more song seeds (normal, hard, hardest) show no new problems. Regression test added (200 ms notes, 120 ms glides).
+- Still not solved: a 250 ms glide under 50-cent vibrato. Harmonic shape was not used; loudness and pitch were enough for the other cases.
+- Synthetic voices only.
