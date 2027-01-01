@@ -47,6 +47,35 @@ std::vector<Frame> voicedFrames(const AudioBuffer& a, double sr, double& hopSamp
   return v;
 }
 
+// Drift of a pitch track (semitones over its whole length) after removing a vibrato: a least-squares fit of a straight line plus a sine wave, the
+// sine's rate tried from 4.5 to 7.5 Hz; the fit with the smallest residual wins. Needs at least 10 frames over 0.12 s; returns 0 otherwise.
+double driftWithoutVibrato(const std::vector<std::pair<double, double>>& tp) {   // (seconds, midi)
+  if (tp.size() < 10 || tp.back().first - tp.front().first < 0.12) return 0.0;
+  const double t0 = tp.front().first, span = tp.back().first - t0;
+  double bestRes = 1e30, bestDrift = 0.0;
+  for (double rate = 4.5; rate <= 7.51; rate += 0.25) {
+    double A[4][5] = {};
+    for (const auto& q : tp) {
+      const double t = q.first - t0, ph = 2.0 * 3.14159265358979 * rate * t;
+      const double x[4] = {1.0, t, std::sin(ph), std::cos(ph)};
+      for (int r = 0; r < 4; ++r) { for (int c = 0; c < 4; ++c) A[r][c] += x[r] * x[c]; A[r][4] += x[r] * q.second; }
+    }
+    bool ok = true;
+    for (int c = 0; c < 4 && ok; ++c) {
+      int piv = c; for (int r = c + 1; r < 4; ++r) if (std::fabs(A[r][c]) > std::fabs(A[piv][c])) piv = r;
+      if (std::fabs(A[piv][c]) < 1e-12) { ok = false; break; }
+      for (int k = 0; k < 5; ++k) std::swap(A[c][k], A[piv][k]);
+      for (int r = 0; r < 4; ++r) if (r != c) { const double f = A[r][c] / A[c][c]; for (int k = c; k < 5; ++k) A[r][k] -= f * A[c][k]; }
+    }
+    if (!ok) continue;
+    double w[4]; for (int r = 0; r < 4; ++r) w[r] = A[r][4] / A[r][r];
+    double res = 0;
+    for (const auto& q : tp) { const double t = q.first - t0, ph = 2.0 * 3.14159265358979 * rate * t, d = q.second - (w[0] + w[1] * t + w[2] * std::sin(ph) + w[3] * std::cos(ph)); res += d * d; }
+    if (res < bestRes) { bestRes = res; bestDrift = w[1] * span; }
+  }
+  return bestDrift;
+}
+
 }  // namespace
 
 std::vector<PitchNote> detectPitchNotes(const AudioBuffer& audio, double sr, double minNoteMs) {
@@ -169,7 +198,18 @@ std::vector<PitchNote> detectPitchNotes(const AudioBuffer& audio, double sr, dou
           const std::size_t st = static_cast<std::size_t>(0.01 * sr);
           for (std::size_t at = f.start + 3 * st; at <= f.end + 2 * st; at += st) if (dipRatio(at) < 0.5) { steadyWay = false; break; }
         }
-        slide = (std::fabs(t - h) > 0.8 || steadyWay) && (t - h) * (b.midi - a.midi) > 0 && (std::fabs(h - a.midi) < 1.5 || std::fabs(t - b.midi) < 1.5);
+        bool fitted = false;   // a slow glide under a vibrato: the drift of the fitted line, with the vibrato taken out
+        if (!steadyWay && std::fabs(t - h) <= 0.8) {
+          std::vector<std::pair<double, double>> tp;
+          for (const auto& x : fr) if (x.at >= f.start && x.at < f.end) tp.push_back({static_cast<double>(x.at) / sr, toMidi(x.hz)});
+          const double dr = driftWithoutVibrato(tp);
+          fitted = std::fabs(dr) > 0.8 && dr * (b.midi - a.midi) > 0;
+          if (fitted) {
+            const std::size_t st = static_cast<std::size_t>(0.01 * sr);
+            for (std::size_t at = f.start + 3 * st; at <= f.end + 2 * st; at += st) if (dipRatio(at) < 0.5) { fitted = false; break; }
+          }
+        }
+        slide = (std::fabs(t - h) > 0.8 || steadyWay || fitted) && (fitted || (t - h) * (b.midi - a.midi) > 0) && (std::fabs(h - a.midi) < 1.5 || std::fabs(t - b.midi) < 1.5);
       }
     }
     if (slide) { out[i + 1].start = out[i].start; out.erase(out.begin() + static_cast<long>(i)); } else ++i;

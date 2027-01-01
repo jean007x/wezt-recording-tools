@@ -156,3 +156,9 @@ The song harness has a third mode: phrases at very different levels (down to 14 
 - Fast runs: 200/120/0 now gives 8; only 500/250/50 is still off (12). Held vibrato stays at 0 of 216 wrong; 42 more song seeds (normal, hard, hardest) show no new problems. Regression test added (200 ms notes, 120 ms glides).
 - Still not solved: a 250 ms glide under 50-cent vibrato. Harmonic shape was not used; loudness and pitch were enough for the other cases.
 - Synthetic voices only.
+
+## Glide under vibrato (sixth pass on slides)
+
+- **Method:** when a short piece between two notes drifts less than 0.8 semitone by the plain first-third / last-third test, its pitch track is now fitted with a straight line plus a sine wave (rate tried from 4.5 to 7.5 Hz in 0.25 Hz steps, smallest error wins). The drift of the fitted line, with the vibrato taken out, counts if it is over 0.8 semitone in the direction of the next note. The piece must be at least 0.12 s and 10 frames long, and the same loudness check applies (no dip inside it).
+- **Result:** the last failing fast-run case (500 ms notes, 250 ms glides, 50-cent vibrato: 12 notes) now gives 8, so all 28 fast-run cases give the right count (11 of 28 at the start of this work, 5 at the start of the slide passes). Held vibrato stays at 0 of 216 wrong, the sung phrase and voiced-consonant cases are unchanged, and 57 song seeds show no new problem (hardest-mode seed 100 still joins two notes 0.4 semitone apart with a 10 dB dip). A regression test covers the 500/250/50 case.
+- **Limits:** a piece shorter than 0.12 s, or a vibrato slower than 4.5 Hz or faster than 7.5 Hz, is not fitted. Synthetic voices only, with a steady vibrato rate; real singing changes its vibrato rate and depth within a note, which this fit has not been tried on beyond the hard song mode.
