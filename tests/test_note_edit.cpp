@@ -32,6 +32,18 @@ static double pitchIn(const AudioBuffer& b, std::size_t a, std::size_t e) {
 }
 
 int main() {
+  {   // guard: a held note with a loudness wobble (down to about 35% for 20 ms) and a pitch that begins to drift afterwards stays one note (this case did not fail at the looser 40% limit; the song check did)
+    AudioBuffer b(1, static_cast<std::size_t>(SR * 2.0)); double ph = 0;
+    const std::size_t n = static_cast<std::size_t>(SR * 1.2), a0 = static_cast<std::size_t>(SR * 0.3);
+    for (std::size_t i = 0; i < n; ++i) {
+      const double t = static_cast<double>(i) / SR, d = (t - 0.6) / 0.012;
+      const double m = 62.0 + (t > 0.62 ? std::min(0.6, (t - 0.62) * 6.0) : 0.0);
+      ph += 2 * M_PI * 440.0 * std::pow(2.0, (m - 69.0) / 12.0) / SR;
+      const double env = std::min({1.0, t * 40, (1.2 - t) * 40}) * (1.0 - 0.67 * std::exp(-d * d));
+      b.channel(0)[a0 + i] = static_cast<float>(0.25 * env * (std::sin(ph) + 0.5 * std::sin(2 * ph) + 0.3 * std::sin(3 * ph)));
+    }
+    CHECK(detectPitchNotes(b, SR).size() == 1);
+  }
   {   // 500 ms notes entered by 250 ms glides with a 50-cent vibrato on top: the vibrato hides the glide from a plain drift test, a line-plus-sine fit sees it
     const double steps[] = {0, 2, 4, 2, 5, 3, 0, 2};
     const std::size_t n = static_cast<std::size_t>(0.5 * SR);

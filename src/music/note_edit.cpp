@@ -243,9 +243,9 @@ std::vector<PitchNote> detectPitchNotes(const AudioBuffer& audio, double sr, dou
         const double m = std::min(L, R), lim = 0.15 * m, wide = 0.4 * m;
         std::size_t a = j, e = j;
         if (env[j] >= lim) {
-          // A shallower drop (to 40% of the level) at a local minimum counts when the pitch is flat on one side and moving on the other (a held pitch,
+          // A shallower drop (to 30% of the level) at a local minimum counts when the pitch is flat on one side and moving on the other (a held pitch,
           // then a glide into the next note). Vibrato is never flat, so it does not qualify.
-          if (!(env[j] < 0.4 * m && env[j] <= env[j - 1] && env[j] <= env[j + 1])) continue;
+          if (!(env[j] < 0.3 * m && env[j] <= env[j - 1] && env[j] <= env[j + 1])) continue;
           const std::size_t at = j * blk, w = static_cast<std::size_t>(0.08 * sr);
           std::vector<double> before, after;
           for (const auto& x : fr) { if (x.at + w >= at && x.at + 2 * blk < at && x.at >= out[k].start) before.push_back(toMidi(x.hz)); else if (x.at > at + 2 * blk && x.at < at + w && x.at < out[k].end) after.push_back(toMidi(x.hz)); }
